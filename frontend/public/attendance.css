@@ -1,0 +1,54 @@
+/* Mobile first: the base styles are for phones, the media query widens things for larger screens. */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  padding: 16px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Ethiopic", sans-serif;
+  color: #1f2933;
+  background: #f5f7fa;
+  line-height: 1.4;
+}
+
+main { max-width: 960px; margin: 0 auto; }
+h1 { margin: 0 0 8px; font-size: 1.5rem; }
+h2 { margin: 0 0 12px; font-size: 1.125rem; }
+
+.demo-note { margin: 0 0 16px; padding: 8px 12px; font-size: 0.875rem; background: #fff8e1; border: 1px solid #f0d58c; border-radius: 6px; }
+
+.filters { display: grid; gap: 12px; margin-bottom: 16px; padding: 12px; background: #fff; border: 1px solid #d9e0e7; border-radius: 8px; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label { font-weight: 600; font-size: 0.875rem; }
+.field small { color: #52606d; }
+select, input { min-height: 44px; padding: 6px 10px; font-size: 1rem; border: 1px solid #9aa5b1; border-radius: 6px; background: #fff; }
+
+/* Secondary actions are outlined buttons (team UI rule). */
+.button-outline { min-height: 44px; padding: 6px 14px; font-size: 1rem; color: #1d4e89; background: #fff; border: 1px solid #1d4e89; border-radius: 6px; cursor: pointer; }
+.button-outline:hover { background: #eaf1fa; }
+
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+.card { padding: 12px; text-align: center; background: #fff; border: 1px solid #d9e0e7; border-radius: 8px; }
+.card-label { font-size: 0.875rem; color: #52606d; }
+.card-value { font-size: 1.75rem; font-weight: 700; }
+
+.panel { margin-bottom: 16px; padding: 12px; background: #fff; border: 1px solid #d9e0e7; border-radius: 8px; }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 8px 6px; font-size: 0.9rem; text-align: left; border-bottom: 1px solid #e4e7eb; white-space: nowrap; }
+th { font-size: 0.875rem; color: #52606d; }
+
+/* Color is only a hint; the status word is always shown too. */
+.status { display: inline-block; padding: 2px 10px; font-weight: 600; border-radius: 12px; border: 1px solid; }
+.status-present { color: #0e5a2d; background: #e3f6ea; border-color: #0e5a2d; }
+.status-absent { color: #8a1c1c; background: #fdeaea; border-color: #8a1c1c; }
+.status-late { color: #7a4b00; background: #fff3d6; border-color: #7a4b00; }
+
+.message { padding: 12px; background: #fff; border: 1px solid #d9e0e7; border-radius: 8px; }
+.message.error { color: #8a1c1c; border-color: #8a1c1c; }
+
+@media (min-width: 700px) {
+  body { padding: 24px; }
+  .filters { grid-template-columns: repeat(4, 1fr) auto; align-items: end; }
+  th, td { padding: 8px 10px; font-size: 1rem; }
+}

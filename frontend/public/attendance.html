@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Attendance | HSMS</title>
+    <link rel="stylesheet" href="attendance.css" />
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module">
+      import { loadAttendanceData } from "../src/modules/attendance/attendanceApi.js";
+      import { mountAttendancePage } from "../src/modules/attendance/attendanceView.js";
+
+      const app = document.getElementById("app");
+      loadAttendanceData()
+        .then((data) => mountAttendancePage(app, data))
+        .catch(() => {
+          // Plain-language message only; never show technical details to users.
+          app.textContent = "We could not load attendance right now. Please try again.";
+        });
+    </script>
+  </body>
+</html>
