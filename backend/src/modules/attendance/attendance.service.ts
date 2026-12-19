@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -16,6 +17,7 @@ import { Section } from '../academics/section.entity.js';
 import type { AuthenticatedUserDTO } from '../auth/dto/authenticated-user.dto.js';
 import { Guardian } from '../guardians/guardian.entity.js';
 import { StudentGuardian } from '../guardians/student-guardian.entity.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { Student } from '../students/student.entity.js';
 import { TeacherSubject } from '../subjects/teacher-subject.entity.js';
 import { Teacher } from '../teachers/teacher.entity.js';
@@ -60,6 +62,8 @@ function toDateOnly(value: string | Date): Date {
  */
 @Injectable()
 export class AttendanceService {
+  private readonly logger = new Logger(AttendanceService.name);
+
   constructor(
     private readonly dataSource: DataSource,
     @InjectRepository(Attendance)
@@ -82,6 +86,7 @@ export class AttendanceService {
     private readonly guardianRepo: Repository<Guardian>,
     @InjectRepository(StudentGuardian)
     private readonly studentGuardianRepo: Repository<StudentGuardian>,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   /**
@@ -125,8 +130,9 @@ export class AttendanceService {
     const targetDate = toDateOnly(dto.date);
     const allowUpdate = dto.allowUpdate === true;
 
-    return this.dataSource.transaction(async (manager) => {
+    const result = await this.dataSource.transaction(async (manager) => {
       const savedRecords: Attendance[] = [];
+      const newlyAbsentStudentIds: string[] = [];
       let recorded = 0;
       let updated = 0;
 
@@ -200,6 +206,7 @@ export class AttendanceService {
                 }),
               );
             }
+            newlyAbsentStudentIds.push(item.studentId);
           }
 
           savedRecords.push(createdRow);
@@ -207,8 +214,28 @@ export class AttendanceService {
         }
       }
 
-      return { recorded, updated, records: savedRecords };
+      return { recorded, updated, records: savedRecords, newlyAbsentStudentIds };
     });
+
+    // Fire absence notifications after commit so failures never block saving attendance (US-06 T-6.2)
+    for (const studentId of result.newlyAbsentStudentIds) {
+      try {
+        await this.notificationsService.notifyStudentAbsence(
+          studentId,
+          dto.date,
+        );
+      } catch (error) {
+        this.logger.warn(
+          `Failed to dispatch absence notification (studentId=${studentId}): ${error instanceof Error ? error.message : 'unknown error'}`,
+        );
+      }
+    }
+
+    return {
+      recorded: result.recorded,
+      updated: result.updated,
+      records: result.records,
+    };
   }
 
   async findByClassAndDate(

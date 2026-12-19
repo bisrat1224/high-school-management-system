@@ -11,6 +11,7 @@ import type { Enrollment } from '../academics/enrollment.entity.js';
 import type { Section } from '../academics/section.entity.js';
 import type { Guardian } from '../guardians/guardian.entity.js';
 import type { StudentGuardian } from '../guardians/student-guardian.entity.js';
+import type { NotificationsService } from '../notifications/notifications.service.js';
 import type { Student } from '../students/student.entity.js';
 import type { TeacherSubject } from '../subjects/teacher-subject.entity.js';
 import type { Teacher } from '../teachers/teacher.entity.js';
@@ -38,6 +39,7 @@ describe('AttendanceService', () => {
   let studentRepo: { findOne: ReturnType<typeof vi.fn> };
   let guardianRepo: { findOne: ReturnType<typeof vi.fn> };
   let sgRepo: { findOne: ReturnType<typeof vi.fn> };
+  let notificationsService: { notifyStudentAbsence: ReturnType<typeof vi.fn> };
   let service: AttendanceService;
 
   beforeEach(() => {
@@ -79,6 +81,9 @@ describe('AttendanceService', () => {
     studentRepo = { findOne: vi.fn(() => Promise.resolve({ id: 'st1', userId: 'su1' })) };
     guardianRepo = { findOne: vi.fn(() => Promise.resolve(null)) };
     sgRepo = { findOne: vi.fn(() => Promise.resolve(null)) };
+    notificationsService = {
+      notifyStudentAbsence: vi.fn(() => Promise.resolve([])),
+    };
 
     service = new AttendanceService(
       dataSource as unknown as DataSource,
@@ -92,6 +97,7 @@ describe('AttendanceService', () => {
       studentRepo as unknown as Repository<Student>,
       guardianRepo as unknown as Repository<Guardian>,
       sgRepo as unknown as Repository<StudentGuardian>,
+      notificationsService as unknown as NotificationsService,
     );
   });
 
@@ -183,7 +189,7 @@ describe('AttendanceService', () => {
     });
   });
 
-  it('records bulk attendance and creates audit entries', async () => {
+  it('records bulk attendance, creates audit entries, and notifies only for ABSENT students', async () => {
     const result = await service.recordAttendance(
       {
         classId: 'c1',
@@ -198,6 +204,28 @@ describe('AttendanceService', () => {
 
     expect(result.recorded).toBe(2);
     expect(result.updated).toBe(0);
+    expect(notificationsService.notifyStudentAbsence).toHaveBeenCalledTimes(1);
+    expect(notificationsService.notifyStudentAbsence).toHaveBeenCalledWith(
+      'st2',
+      '2026-12-18',
+    );
+  });
+
+  it('still succeeds when absence notification dispatch fails', async () => {
+    notificationsService.notifyStudentAbsence.mockRejectedValue(
+      new Error('email stub error'),
+    );
+
+    const result = await service.recordAttendance(
+      {
+        classId: 'c1',
+        date: '2026-12-18',
+        records: [{ studentId: 'st1', status: AttendanceStatus.ABSENT }],
+      },
+      teacherUser,
+    );
+
+    expect(result.recorded).toBe(1);
   });
 
   it('computes daily attendance summary counts', async () => {

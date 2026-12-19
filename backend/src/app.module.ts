@@ -7,6 +7,7 @@ import { AcademicsModule } from './modules/academics/academics.module.js';
 import { AttendanceModule } from './modules/attendance/attendance.module.js';
 import { createAuthenticationOptions } from './modules/auth/config/auth.config.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { GuardiansModule } from './modules/guardians/guardians.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { StudentsModule } from './modules/students/students.module.js';
 
@@ -41,6 +42,7 @@ import { StudentsModule } from './modules/students/students.module.js';
     AuthModule,
     AcademicsModule,
     StudentsModule,
+    GuardiansModule,
     AttendanceModule,
     NotificationsModule,
   ],

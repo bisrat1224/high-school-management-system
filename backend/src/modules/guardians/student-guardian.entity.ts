@@ -50,6 +50,10 @@ export class StudentGuardian {
   @Column({ name: 'is_verified', default: false })
   isVerified: boolean;
 
+  // Per-relationship absence notification toggle (SRS US-06 & BR29)
+  @Column({ name: 'notifications_enabled', default: true })
+  notificationsEnabled: boolean;
+
   @Column({ name: 'verified_at', type: 'timestamptz', nullable: true })
   verifiedAt: Date | null;
 
