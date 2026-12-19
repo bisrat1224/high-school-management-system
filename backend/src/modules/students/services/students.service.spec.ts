@@ -1,0 +1,170 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { DataSource, QueryFailedError, type Repository } from 'typeorm';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { EnrollmentStatus } from '../../../config/enrollment-status.enum.js';
+import { Role } from '../../../config/roles.enum.js';
+import type { Class } from '../../academics/class.entity.js';
+import type { Section } from '../../academics/section.entity.js';
+import type { Guardian } from '../../guardians/guardian.entity.js';
+import type { StudentGuardian } from '../../guardians/student-guardian.entity.js';
+import type { User } from '../../user.entity.js';
+import type { Student } from '../student.entity.js';
+import { StudentsService } from './students.service.js';
+
+describe('StudentsService', () => {
+  let txManager: {
+    create: ReturnType<typeof vi.fn>;
+    save: ReturnType<typeof vi.fn>;
+  };
+  let dataSource: {
+    transaction: ReturnType<typeof vi.fn>;
+  };
+  let studentRepo: {
+    findOne: ReturnType<typeof vi.fn>;
+    save: ReturnType<typeof vi.fn>;
+    createQueryBuilder: ReturnType<typeof vi.fn>;
+  };
+  let userRepo: { findOne: ReturnType<typeof vi.fn> };
+  let classRepo: { findOne: ReturnType<typeof vi.fn> };
+  let sectionRepo: { findOne: ReturnType<typeof vi.fn> };
+  let guardianRepo: { findOne: ReturnType<typeof vi.fn> };
+  let sgRepo: { findOne: ReturnType<typeof vi.fn> };
+  let service: StudentsService;
+
+  beforeEach(() => {
+    txManager = {
+      create: vi.fn((_entity: unknown, data: Record<string, unknown>) => ({
+        id: 'created-id',
+        ...data,
+      })),
+      save: vi.fn((entity: Record<string, unknown>) => Promise.resolve(entity)),
+    };
+    dataSource = {
+      transaction: vi.fn((cb: (m: typeof txManager) => Promise<unknown>) =>
+        cb(txManager),
+      ),
+    };
+    studentRepo = {
+      findOne: vi.fn(),
+      save: vi.fn((s: Student) => Promise.resolve(s)),
+      createQueryBuilder: vi.fn(),
+    };
+    userRepo = { findOne: vi.fn(() => Promise.resolve({ id: 'u1' })) };
+    classRepo = { findOne: vi.fn(() => Promise.resolve({ id: 'c1' })) };
+    sectionRepo = {
+      findOne: vi.fn(() => Promise.resolve({ id: 's1', classId: 'c1' })),
+    };
+    guardianRepo = { findOne: vi.fn(() => Promise.resolve(null)) };
+    sgRepo = { findOne: vi.fn(() => Promise.resolve(null)) };
+
+    service = new StudentsService(
+      dataSource as unknown as DataSource,
+      studentRepo as unknown as Repository<Student>,
+      userRepo as unknown as Repository<User>,
+      classRepo as unknown as Repository<Class>,
+      sectionRepo as unknown as Repository<Section>,
+      guardianRepo as unknown as Repository<Guardian>,
+      sgRepo as unknown as Repository<StudentGuardian>,
+    );
+  });
+
+  const baseDto = {
+    userId: 'u1',
+    studentId: 'HS/2019/0200',
+    gradeLevel: 10,
+    section: 'A',
+    academicYear: '2026/2027',
+    classId: 'c1',
+    sectionId: 's1',
+  };
+
+  it('creates both Student and initial Enrollment inside a transaction', async () => {
+    const result = await service.createStudent(baseDto);
+
+    expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+    expect(txManager.save).toHaveBeenCalledTimes(2);
+    expect(result.studentId).toBe('HS/2019/0200');
+    expect(result.enrollmentStatus).toBe(EnrollmentStatus.ACTIVE);
+  });
+
+  it('rejects when section does not belong to the specified class', async () => {
+    sectionRepo.findOne.mockResolvedValue({ id: 's1', classId: 'other-class' });
+
+    await expect(service.createStudent(baseDto)).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('maps duplicate student unique violation to ConflictException', async () => {
+    const err = Object.assign(new Error('duplicate'), { code: '23505' });
+    dataSource.transaction.mockRejectedValue(
+      new QueryFailedError('INSERT', [], err),
+    );
+
+    await expect(service.createStudent(baseDto)).rejects.toThrow(
+      ConflictException,
+    );
+  });
+
+  it('throws NotFoundException when updating a missing student', async () => {
+    studentRepo.findOne.mockResolvedValue(null);
+
+    await expect(
+      service.updateStudent('missing', { section: 'B' }),
+    ).rejects.toThrow(NotFoundException);
+  });
+
+  it('allows a student to view their own record and blocks another student', async () => {
+    studentRepo.findOne.mockResolvedValue({
+      id: 'st-1',
+      userId: 'u1',
+    } as Student);
+
+    await expect(
+      service.findStudentById('st-1', {
+        id: 'u1',
+        isActive: true,
+        role: Role.STUDENT,
+      }),
+    ).resolves.toMatchObject({ id: 'st-1' });
+
+    await expect(
+      service.findStudentById('st-1', {
+        id: 'other-user',
+        isActive: true,
+        role: Role.STUDENT,
+      }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('allows only a verified guardian to view a linked child', async () => {
+    studentRepo.findOne.mockResolvedValue({
+      id: 'st-1',
+      userId: 'u1',
+    } as Student);
+    guardianRepo.findOne.mockResolvedValue({ id: 'g1', userId: 'gu1' });
+    sgRepo.findOne.mockResolvedValueOnce({ id: 'link-1', isVerified: true });
+
+    await expect(
+      service.findStudentById('st-1', {
+        id: 'gu1',
+        isActive: true,
+        role: Role.GUARDIAN,
+      }),
+    ).resolves.toMatchObject({ id: 'st-1' });
+
+    sgRepo.findOne.mockResolvedValueOnce(null);
+    await expect(
+      service.findStudentById('st-1', {
+        id: 'gu1',
+        isActive: true,
+        role: Role.GUARDIAN,
+      }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+});
