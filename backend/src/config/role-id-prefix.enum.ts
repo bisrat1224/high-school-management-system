@@ -1,0 +1,8 @@
+export enum RoleIdPrefix {
+  STUDENT = 'ST',
+  TEACHER = 'TR',
+  SCHOOL_ADMINISTRATOR = 'AD',
+  OFFICE_CLERK = 'OC',
+  GUIDANCE_COUNSELOR = 'GC',
+  GUARDIAN = 'GD',
+}
