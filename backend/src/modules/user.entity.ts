@@ -77,6 +77,14 @@ export class User {
   @Column({ name: 'fayda_no', type: 'varchar', length: 20, nullable: true, unique: true })
   faydaNo: string | null;
 
+  // Tracks consecutive failed logins to lock accounts for 15 minutes after 5 attempts (SRS NFR-9.3)
+  @Column({ name: 'failed_login_attempts', type: 'smallint', default: 0 })
+  failedLoginAttempts: number;
+
+  // Account cannot sign in until this UTC timestamp passes (SRS NFR-9.3)
+  @Column({ name: 'locked_until', type: 'timestamptz', nullable: true })
+  lockedUntil: Date | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

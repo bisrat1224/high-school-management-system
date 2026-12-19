@@ -27,6 +27,11 @@ export class Role {
   permissions: Relation<Permission[]>;
 
   @ManyToMany(() => User)
+  @JoinTable({
+    name: 'user_roles',
+    joinColumn: { name: 'role_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'user_id', referencedColumnName: 'id' },
+  })
   users: Relation<User[]>;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
