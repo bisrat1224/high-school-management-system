@@ -2,14 +2,14 @@ import { UnauthorizedException } from '@nestjs/common';
 import type { SignInService } from '@nestjs/authentication';
 import type { Repository } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Subcity } from '../../config/location.enum.js';
-import { Role as RoleEnum } from '../../config/roles.enum.js';
-import { Sex } from '../../config/sex.enum.js';
+import { Subcity } from '../../../config/location.enum.js';
+import { Role as RoleEnum } from '../../../config/roles.enum.js';
+import { Sex } from '../../../config/sex.enum.js';
 import { AuthService } from './auth.service.js';
 import type { CredentialsService } from './credentials.service.js';
-import type { AuthUserResponseDTO } from './dto/auth-user-response.dto.js';
-import type { Permission } from './permission.entity.js';
-import type { Role } from './role.entity.js';
+import type { AuthUserResponseDTO } from '../dto/auth-user-response.dto.js';
+import type { Permission } from '../entities/permission.entity.js';
+import type { Role } from '../entities/role.entity.js';
 
 const sampleUser: AuthUserResponseDTO = {
   id: 'user-1',

@@ -1,10 +1,10 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import type { TokenPair } from '@nestjs/authentication';
-import type { AuthUserResponseDTO } from './dto/auth-user-response.dto.js';
-import { LoginDTO } from './dto/login.dto.js';
-import { RefreshTokenDTO } from './dto/refresh-token.dto.js';
-import { Public } from './rbac.decorators.js';
-import { TokensService } from './tokens.service.js';
+import type { AuthUserResponseDTO } from '../dto/auth-user-response.dto.js';
+import { LoginDTO } from '../dto/login.dto.js';
+import { RefreshTokenDTO } from '../dto/refresh-token.dto.js';
+import { Public } from '../decorators/rbac.decorators.js';
+import { TokensService } from '../services/tokens.service.js';
 
 /**
  * Pure routing layer for Bearer JWT access + rotating refresh token endpoints.

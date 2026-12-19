@@ -7,15 +7,15 @@ import {
 import type { PasswordHasher } from '@nestjs/authentication';
 import { QueryFailedError, type Repository } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Subcity } from '../../config/location.enum.js';
-import { Role } from '../../config/roles.enum.js';
-import { Sex } from '../../config/sex.enum.js';
-import type { User } from '../user.entity.js';
+import { Subcity } from '../../../config/location.enum.js';
+import { Role } from '../../../config/roles.enum.js';
+import { Sex } from '../../../config/sex.enum.js';
+import type { User } from '../../user.entity.js';
 import {
   INVALID_CREDENTIALS_MESSAGE,
   LOCKOUT_DURATION_MS,
   MAX_FAILED_LOGIN_ATTEMPTS,
-} from './auth.constants.js';
+} from '../config/auth.constants.js';
 import { CredentialsService } from './credentials.service.js';
 
 function makeUser(overrides: Partial<User> = {}): User {

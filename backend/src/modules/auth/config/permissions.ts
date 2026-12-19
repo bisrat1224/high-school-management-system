@@ -1,4 +1,4 @@
-import { Role } from '../../config/roles.enum.js';
+import { Role } from '../../../config/roles.enum.js';
 
 /**
  * Granular permission codes derived from Group_5_SRS.pdf (Section 3.4.2.3, Table 3.1).

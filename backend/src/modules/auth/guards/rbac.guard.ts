@@ -6,10 +6,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { Role } from '../../config/roles.enum.js';
-import { AuthenticatedUserDTO } from './dto/authenticated-user.dto.js';
-import { PermissionCode, ROLE_PERMISSIONS } from './permissions.js';
-import { IS_PUBLIC_KEY, PERMISSIONS_KEY, ROLES_KEY } from './rbac.decorators.js';
+import { Role } from '../../../config/roles.enum.js';
+import { AuthenticatedUserDTO } from '../dto/authenticated-user.dto.js';
+import { PermissionCode, ROLE_PERMISSIONS } from '../config/permissions.js';
+import { IS_PUBLIC_KEY, PERMISSIONS_KEY, ROLES_KEY } from '../decorators/rbac.decorators.js';
 
 /**
  * Enforces RBAC rules per Group_5_SRS.pdf (BR02, NFR-9.5):

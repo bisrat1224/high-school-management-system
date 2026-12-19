@@ -8,7 +8,7 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
-import { User } from '../user.entity.js';
+import { User } from '../../user.entity.js';
 import { Permission } from './permission.entity.js';
 
 @Entity('roles')

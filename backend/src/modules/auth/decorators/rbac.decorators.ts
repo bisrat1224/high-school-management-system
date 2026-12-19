@@ -1,7 +1,7 @@
 import { applyDecorators, SetMetadata } from '@nestjs/common';
 import { Public as AuthenticationPublic } from '@nestjs/authentication';
-import { Role } from '../../config/roles.enum.js';
-import type { PermissionCode } from './permissions.js';
+import { Role } from '../../../config/roles.enum.js';
+import type { PermissionCode } from '../config/permissions.js';
 
 export const IS_PUBLIC_KEY = 'isPublic';
 export const ROLES_KEY = 'roles';

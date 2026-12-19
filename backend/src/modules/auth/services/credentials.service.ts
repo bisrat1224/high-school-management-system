@@ -9,20 +9,20 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { PasswordHasher } from '@nestjs/authentication';
 import { QueryFailedError, Repository } from 'typeorm';
-import { User } from '../user.entity.js';
+import { User } from '../../user.entity.js';
 import {
   ACCOUNT_DEACTIVATED_MESSAGE,
   ACCOUNT_LOCKED_MESSAGE,
   INVALID_CREDENTIALS_MESSAGE,
   LOCKOUT_DURATION_MS,
   MAX_FAILED_LOGIN_ATTEMPTS,
-} from './auth.constants.js';
+} from '../config/auth.constants.js';
 import {
   type AuthUserResponseDTO,
   toAuthUserResponse,
-} from './dto/auth-user-response.dto.js';
-import type { AuthenticatedUserDTO } from './dto/authenticated-user.dto.js';
-import type { RegisterUserDTO } from './dto/register-user.dto.js';
+} from '../dto/auth-user-response.dto.js';
+import type { AuthenticatedUserDTO } from '../dto/authenticated-user.dto.js';
+import type { RegisterUserDTO } from '../dto/register-user.dto.js';
 
 const POSTGRES_UNIQUE_VIOLATION = '23505';
 

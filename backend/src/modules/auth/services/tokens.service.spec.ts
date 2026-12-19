@@ -1,8 +1,8 @@
 import type { TokenService } from '@nestjs/authentication';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Role } from '../../config/roles.enum.js';
+import { Role } from '../../../config/roles.enum.js';
 import type { CredentialsService } from './credentials.service.js';
-import type { AuthUserResponseDTO } from './dto/auth-user-response.dto.js';
+import type { AuthUserResponseDTO } from '../dto/auth-user-response.dto.js';
 import { TokensService } from './tokens.service.js';
 
 const sampleUser: AuthUserResponseDTO = {

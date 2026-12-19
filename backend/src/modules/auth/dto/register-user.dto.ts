@@ -20,7 +20,7 @@ import { Sex } from '../../../config/sex.enum.js';
 import {
   PASSWORD_COMPLEXITY_REGEX,
   PASSWORD_MIN_LENGTH,
-} from '../auth.constants.js';
+} from '../config/auth.constants.js';
 
 function trimString({ value }: TransformFnParams): unknown {
   return typeof value === 'string' ? value.trim() : value;

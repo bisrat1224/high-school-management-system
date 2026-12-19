@@ -7,11 +7,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { SignInService } from '@nestjs/authentication';
 import { Repository } from 'typeorm';
 import { CredentialsService } from './credentials.service.js';
-import type { AuthUserResponseDTO } from './dto/auth-user-response.dto.js';
-import type { LoginDTO } from './dto/login.dto.js';
-import type { RegisterUserDTO } from './dto/register-user.dto.js';
-import { Permission } from './permission.entity.js';
-import { Role } from './role.entity.js';
+import type { AuthUserResponseDTO } from '../dto/auth-user-response.dto.js';
+import type { LoginDTO } from '../dto/login.dto.js';
+import type { RegisterUserDTO } from '../dto/register-user.dto.js';
+import { Permission } from '../entities/permission.entity.js';
+import { Role } from '../entities/role.entity.js';
 
 /**
  * Coordinates session sign-in/sign-out, account registration, and RBAC

@@ -18,7 +18,8 @@
     "test:cov": "vitest run --coverage --passWithNoTests",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts --passWithNoTests",
-    "typeorm": "node --env-file-if-exists=.env ./node_modules/typeorm/cli.js"
+    "typeorm": "node --env-file-if-exists=.env ./node_modules/typeorm/cli.js",
+    "seed": "node --env-file-if-exists=.env dist/scripts/seed.js"
   },
   "dependencies": {
     "@nestjs/authentication": "^1.0.0",

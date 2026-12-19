@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { TokenService, type TokenPair } from '@nestjs/authentication';
 import { CredentialsService } from './credentials.service.js';
-import type { AuthUserResponseDTO } from './dto/auth-user-response.dto.js';
-import type { LoginDTO } from './dto/login.dto.js';
+import type { AuthUserResponseDTO } from '../dto/auth-user-response.dto.js';
+import type { LoginDTO } from '../dto/login.dto.js';
 
 /**
  * Coordinates Bearer JWT issuance, rotation, and revocation so TokensController

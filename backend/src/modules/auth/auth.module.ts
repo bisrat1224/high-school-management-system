@@ -1,16 +1,16 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from '../user.entity.js';
-import { AuthController } from './auth.controller.js';
-import { AuthService } from './auth.service.js';
-import { CredentialsService } from './credentials.service.js';
-import { Permission } from './permission.entity.js';
+import { AuthController } from './controllers/auth.controller.js';
+import { AuthService } from './services/auth.service.js';
+import { CredentialsService } from './services/credentials.service.js';
+import { Permission } from './entities/permission.entity.js';
 import { JwtAuthProvider } from './providers/jwt-auth.provider.js';
 import { SessionAuthProvider } from './providers/session-auth.provider.js';
-import { RbacGuard } from './rbac.guard.js';
-import { Role } from './role.entity.js';
-import { TokensController } from './tokens.controller.js';
-import { TokensService } from './tokens.service.js';
+import { RbacGuard } from './guards/rbac.guard.js';
+import { Role } from './entities/role.entity.js';
+import { TokensController } from './controllers/tokens.controller.js';
+import { TokensService } from './services/tokens.service.js';
 
 /**
  * AuthModule provides session and JWT authentication providers,

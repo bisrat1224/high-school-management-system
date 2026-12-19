@@ -1,4 +1,4 @@
-import type { AuthenticatedUserDTO } from './dto/authenticated-user.dto.js';
+import type { AuthenticatedUserDTO } from '../dto/authenticated-user.dto.js';
 
 /**
  * Augments @nestjs/authentication so @CurrentUser(), AuthenticationContext,

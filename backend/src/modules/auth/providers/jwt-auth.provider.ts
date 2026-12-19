@@ -4,7 +4,7 @@ import {
   JwtBearerProvider,
   type JwtClaims,
 } from '@nestjs/authentication';
-import { CredentialsService } from '../credentials.service.js';
+import { CredentialsService } from '../services/credentials.service.js';
 import type { AuthenticatedUserDTO } from '../dto/authenticated-user.dto.js';
 
 /**

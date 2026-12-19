@@ -1,10 +1,10 @@
 import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
-import { Role } from '../../config/roles.enum.js';
-import { AuthenticatedUserDTO } from './dto/authenticated-user.dto.js';
-import { Permission } from './permissions.js';
-import { IS_PUBLIC_KEY, PERMISSIONS_KEY, ROLES_KEY } from './rbac.decorators.js';
+import { Role } from '../../../config/roles.enum.js';
+import { AuthenticatedUserDTO } from '../dto/authenticated-user.dto.js';
+import { Permission } from '../config/permissions.js';
+import { IS_PUBLIC_KEY, PERMISSIONS_KEY, ROLES_KEY } from '../decorators/rbac.decorators.js';
 import { RbacGuard } from './rbac.guard.js';
 
 function createMockContext(user?: AuthenticatedUserDTO): ExecutionContext {

@@ -1,7 +1,7 @@
 import { Controller, Get, Param, UseGuards } from '@nestjs/common';
-import { Permission } from '../auth/permissions.js';
-import { RequirePermissions } from '../auth/rbac.decorators.js';
-import { RbacGuard } from '../auth/rbac.guard.js';
+import { Permission } from '../auth/config/permissions.js';
+import { RequirePermissions } from '../auth/decorators/rbac.decorators.js';
+import { RbacGuard } from '../auth/guards/rbac.guard.js';
 import { AcademicsService } from './academics.service.js';
 
 /**

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Role } from '../../config/roles.enum.js';
-import type { AuthUserResponseDTO } from './dto/auth-user-response.dto.js';
+import { Role } from '../../../config/roles.enum.js';
+import type { AuthUserResponseDTO } from '../dto/auth-user-response.dto.js';
 import { TokensController } from './tokens.controller.js';
-import type { TokensService } from './tokens.service.js';
+import type { TokensService } from '../services/tokens.service.js';
 
 const sampleUser: AuthUserResponseDTO = {
   id: 'user-1',

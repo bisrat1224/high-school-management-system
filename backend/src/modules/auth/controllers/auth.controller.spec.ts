@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Subcity } from '../../config/location.enum.js';
-import { Role } from '../../config/roles.enum.js';
-import { Sex } from '../../config/sex.enum.js';
+import { Subcity } from '../../../config/location.enum.js';
+import { Role } from '../../../config/roles.enum.js';
+import { Sex } from '../../../config/sex.enum.js';
 import { AuthController } from './auth.controller.js';
-import type { AuthService } from './auth.service.js';
-import type { AuthUserResponseDTO } from './dto/auth-user-response.dto.js';
+import type { AuthService } from '../services/auth.service.js';
+import type { AuthUserResponseDTO } from '../dto/auth-user-response.dto.js';
 
 const sampleUser: AuthUserResponseDTO = {
   id: 'user-1',

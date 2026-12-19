@@ -9,14 +9,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
-import { AuthService } from './auth.service.js';
-import type { AuthUserResponseDTO } from './dto/auth-user-response.dto.js';
-import type { AuthenticatedUserDTO } from './dto/authenticated-user.dto.js';
-import { LoginDTO } from './dto/login.dto.js';
-import { RegisterUserDTO } from './dto/register-user.dto.js';
-import { Permission } from './permissions.js';
-import { Public, RequirePermissions } from './rbac.decorators.js';
-import { RbacGuard } from './rbac.guard.js';
+import { AuthService } from '../services/auth.service.js';
+import type { AuthUserResponseDTO } from '../dto/auth-user-response.dto.js';
+import type { AuthenticatedUserDTO } from '../dto/authenticated-user.dto.js';
+import { LoginDTO } from '../dto/login.dto.js';
+import { RegisterUserDTO } from '../dto/register-user.dto.js';
+import { Permission } from '../config/permissions.js';
+import { Public, RequirePermissions } from '../decorators/rbac.decorators.js';
+import { RbacGuard } from '../guards/rbac.guard.js';
 
 /**
  * Pure routing layer for session auth, account registration, current user,
