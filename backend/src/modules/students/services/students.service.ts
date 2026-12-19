@@ -16,6 +16,8 @@ import { Section } from '../../academics/section.entity.js';
 import type { AuthenticatedUserDTO } from '../../auth/dto/authenticated-user.dto.js';
 import { Guardian } from '../../guardians/guardian.entity.js';
 import { StudentGuardian } from '../../guardians/student-guardian.entity.js';
+import { TeacherSubject } from '../../subjects/teacher-subject.entity.js';
+import { Teacher } from '../../teachers/teacher.entity.js';
 import { User } from '../../user.entity.js';
 import type { CreateStudentDTO } from '../dto/create-student.dto.js';
 import {
@@ -30,7 +32,6 @@ const STAFF_READ_ROLES = new Set<Role>([
   Role.SCHOOL_ADMINISTRATOR,
   Role.OFFICE_CLERK,
   Role.GUIDANCE_COUNSELOR,
-  Role.TEACHER,
 ]);
 
 export interface PaginatedStudentsResult {
@@ -59,6 +60,12 @@ export class StudentsService {
     private readonly guardianRepo: Repository<Guardian>,
     @InjectRepository(StudentGuardian)
     private readonly studentGuardianRepo: Repository<StudentGuardian>,
+    @InjectRepository(Enrollment)
+    private readonly enrollmentRepo: Repository<Enrollment>,
+    @InjectRepository(Teacher)
+    private readonly teacherRepo: Repository<Teacher>,
+    @InjectRepository(TeacherSubject)
+    private readonly teacherSubjectRepo: Repository<TeacherSubject>,
   ) {}
 
   /**
@@ -268,6 +275,43 @@ export class StudentsService {
         });
         if (verifiedLink) {
           return;
+        }
+      }
+    }
+
+    if (roles.has(Role.TEACHER)) {
+      const teacher = await this.teacherRepo.findOne({
+        where: { userId: currentUser.id },
+      });
+      if (teacher) {
+        const enrollment = await this.enrollmentRepo.findOne({
+          where: { studentId: student.id, status: EnrollmentStatus.ACTIVE },
+        });
+        if (enrollment) {
+          const homeroom = await this.sectionRepo.findOne({
+            where: {
+              classId: enrollment.classId,
+              homeroomTeacherId: teacher.id,
+            },
+          });
+          if (homeroom) {
+            return;
+          }
+          const cls = await this.classRepo.findOne({
+            where: { id: enrollment.classId },
+          });
+          if (cls) {
+            const subjectAssignment = await this.teacherSubjectRepo.findOne({
+              where: {
+                teacherId: teacher.id,
+                gradeLevel: cls.gradeLevel,
+                academicYear: cls.academicYear,
+              },
+            });
+            if (subjectAssignment) {
+              return;
+            }
+          }
         }
       }
     }

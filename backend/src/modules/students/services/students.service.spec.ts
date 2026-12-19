@@ -9,9 +9,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EnrollmentStatus } from '../../../config/enrollment-status.enum.js';
 import { Role } from '../../../config/roles.enum.js';
 import type { Class } from '../../academics/class.entity.js';
+import type { Enrollment } from '../../academics/enrollment.entity.js';
 import type { Section } from '../../academics/section.entity.js';
 import type { Guardian } from '../../guardians/guardian.entity.js';
 import type { StudentGuardian } from '../../guardians/student-guardian.entity.js';
+import type { TeacherSubject } from '../../subjects/teacher-subject.entity.js';
+import type { Teacher } from '../../teachers/teacher.entity.js';
 import type { User } from '../../user.entity.js';
 import type { Student } from '../student.entity.js';
 import { StudentsService } from './students.service.js';
@@ -34,6 +37,9 @@ describe('StudentsService', () => {
   let sectionRepo: { findOne: ReturnType<typeof vi.fn> };
   let guardianRepo: { findOne: ReturnType<typeof vi.fn> };
   let sgRepo: { findOne: ReturnType<typeof vi.fn> };
+  let enrollmentRepo: { findOne: ReturnType<typeof vi.fn> };
+  let teacherRepo: { findOne: ReturnType<typeof vi.fn> };
+  let teacherSubjectRepo: { findOne: ReturnType<typeof vi.fn> };
   let service: StudentsService;
 
   beforeEach(() => {
@@ -61,6 +67,9 @@ describe('StudentsService', () => {
     };
     guardianRepo = { findOne: vi.fn(() => Promise.resolve(null)) };
     sgRepo = { findOne: vi.fn(() => Promise.resolve(null)) };
+    enrollmentRepo = { findOne: vi.fn(() => Promise.resolve(null)) };
+    teacherRepo = { findOne: vi.fn(() => Promise.resolve(null)) };
+    teacherSubjectRepo = { findOne: vi.fn(() => Promise.resolve(null)) };
 
     service = new StudentsService(
       dataSource as unknown as DataSource,
@@ -70,6 +79,9 @@ describe('StudentsService', () => {
       sectionRepo as unknown as Repository<Section>,
       guardianRepo as unknown as Repository<Guardian>,
       sgRepo as unknown as Repository<StudentGuardian>,
+      enrollmentRepo as unknown as Repository<Enrollment>,
+      teacherRepo as unknown as Repository<Teacher>,
+      teacherSubjectRepo as unknown as Repository<TeacherSubject>,
     );
   });
 
@@ -166,5 +178,46 @@ describe('StudentsService', () => {
         role: Role.GUARDIAN,
       }),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('restricts teacher reads to students in assigned classes', async () => {
+    studentRepo.findOne.mockResolvedValue({
+      id: 'st-1',
+      userId: 'u1',
+    } as Student);
+    teacherRepo.findOne.mockResolvedValue({ id: 't1', userId: 'tu1' });
+    enrollmentRepo.findOne.mockResolvedValue({
+      studentId: 'st-1',
+      classId: 'c1',
+    });
+
+    sectionRepo.findOne.mockResolvedValueOnce(null);
+    classRepo.findOne.mockResolvedValueOnce({
+      id: 'c1',
+      gradeLevel: 9,
+      academicYear: '2026/2027',
+    });
+    teacherSubjectRepo.findOne.mockResolvedValueOnce(null);
+
+    await expect(
+      service.findStudentById('st-1', {
+        id: 'tu1',
+        isActive: true,
+        role: Role.TEACHER,
+      }),
+    ).rejects.toThrow(ForbiddenException);
+
+    sectionRepo.findOne.mockResolvedValueOnce({
+      id: 's1',
+      classId: 'c1',
+      homeroomTeacherId: 't1',
+    });
+    await expect(
+      service.findStudentById('st-1', {
+        id: 'tu1',
+        isActive: true,
+        role: Role.TEACHER,
+      }),
+    ).resolves.toMatchObject({ id: 'st-1' });
   });
 });

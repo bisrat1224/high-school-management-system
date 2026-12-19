@@ -11,6 +11,7 @@ import { Subcity } from '../../../config/location.enum.js';
 import { Role } from '../../../config/roles.enum.js';
 import { Sex } from '../../../config/sex.enum.js';
 import type { User } from '../../user.entity.js';
+import type { Role as RoleEntity } from '../entities/role.entity.js';
 import {
   INVALID_CREDENTIALS_MESSAGE,
   LOCKOUT_DURATION_MS,
@@ -49,6 +50,9 @@ describe('CredentialsService', () => {
     create: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
   };
+  let roleRepo: {
+    find: ReturnType<typeof vi.fn>;
+  };
   let passwordHasher: {
     hash: ReturnType<typeof vi.fn>;
     verify: ReturnType<typeof vi.fn>;
@@ -62,6 +66,9 @@ describe('CredentialsService', () => {
       create: vi.fn((data: Partial<User>) => makeUser(data)),
       save: vi.fn((entity: User) => Promise.resolve(entity)),
     };
+    roleRepo = {
+      find: vi.fn(() => Promise.resolve([])),
+    };
     passwordHasher = {
       hash: vi.fn(() => Promise.resolve('hashed-password')),
       verify: vi.fn(() => Promise.resolve(true)),
@@ -69,6 +76,7 @@ describe('CredentialsService', () => {
     };
     service = new CredentialsService(
       userRepo as unknown as Repository<User>,
+      roleRepo as unknown as Repository<RoleEntity>,
       passwordHasher as unknown as PasswordHasher,
     );
   });
@@ -232,5 +240,24 @@ describe('CredentialsService', () => {
 
     userRepo.findOne.mockResolvedValueOnce(makeUser({ isActive: false }));
     expect(await service.findActiveUserById('user-1')).toBeNull();
+  });
+
+  it('loads DB-backed roles and permissions in findActiveUserById', async () => {
+    userRepo.findOne.mockResolvedValueOnce(makeUser({ isActive: true }));
+    roleRepo.find.mockResolvedValueOnce([
+      {
+        name: Role.OFFICE_CLERK,
+        permissions: [{ code: 'users:create' }, { code: 'students:create' }],
+      },
+    ]);
+
+    const result = await service.findActiveUserById('user-1');
+    expect(result).toEqual({
+      id: 'user-1',
+      isActive: true,
+      role: Role.TEACHER,
+      roles: [Role.OFFICE_CLERK],
+      permissions: ['users:create', 'students:create'],
+    });
   });
 });

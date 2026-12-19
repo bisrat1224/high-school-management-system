@@ -1,10 +1,15 @@
-import { UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import type { SignInService } from '@nestjs/authentication';
 import type { Repository } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Subcity } from '../../../config/location.enum.js';
 import { Role as RoleEnum } from '../../../config/roles.enum.js';
 import { Sex } from '../../../config/sex.enum.js';
+import type { User } from '../../user.entity.js';
 import { AuthService } from './auth.service.js';
 import type { CredentialsService } from './credentials.service.js';
 import type { AuthUserResponseDTO } from '../dto/auth-user-response.dto.js';
@@ -23,9 +28,14 @@ const sampleUser: AuthUserResponseDTO = {
 };
 
 describe('AuthService', () => {
+  let userRepo: {
+    findOne: ReturnType<typeof vi.fn>;
+    save: ReturnType<typeof vi.fn>;
+  };
   let roleRepo: {
     find: ReturnType<typeof vi.fn>;
     findOne: ReturnType<typeof vi.fn>;
+    save: ReturnType<typeof vi.fn>;
   };
   let permissionRepo: {
     find: ReturnType<typeof vi.fn>;
@@ -41,9 +51,25 @@ describe('AuthService', () => {
   let service: AuthService;
 
   beforeEach(() => {
+    userRepo = {
+      findOne: vi.fn(() =>
+        Promise.resolve({
+          id: sampleUser.id,
+          username: sampleUser.username,
+          firstName: sampleUser.firstName,
+          fathersName: sampleUser.fathersName,
+          grandFathersname: sampleUser.grandFathersname,
+          role: sampleUser.role,
+          email: sampleUser.email,
+          isActive: sampleUser.isActive,
+        } as User),
+      ),
+      save: vi.fn((u: User) => Promise.resolve(u)),
+    };
     roleRepo = {
-      find: vi.fn(),
+      find: vi.fn(() => Promise.resolve([])),
       findOne: vi.fn(),
+      save: vi.fn((r: Role) => Promise.resolve(r)),
     };
     permissionRepo = {
       find: vi.fn(),
@@ -57,6 +83,7 @@ describe('AuthService', () => {
       signOut: vi.fn(() => Promise.resolve(true)),
     };
     service = new AuthService(
+      userRepo as unknown as Repository<User>,
       roleRepo as unknown as Repository<Role>,
       permissionRepo as unknown as Repository<Permission>,
       credentialsService as unknown as CredentialsService,
@@ -108,5 +135,50 @@ describe('AuthService', () => {
     const result = await service.register(dto);
     expect(credentialsService.registerUser).toHaveBeenCalledWith(dto);
     expect(result).toEqual(sampleUser);
+  });
+
+  it('updates user fields and strips passwordHash', async () => {
+    const result = await service.updateUser('user-1', { firstName: 'Dawit' });
+    expect(result.firstName).toBe('Dawit');
+    expect('passwordHash' in result).toBe(false);
+  });
+
+  it('activates and deactivates a user account', async () => {
+    const deactivated = await service.setUserActiveStatus('user-1', false);
+    expect(deactivated.isActive).toBe(false);
+
+    const reactivated = await service.setUserActiveStatus('user-1', true);
+    expect(reactivated.isActive).toBe(true);
+  });
+
+  it('rejects assignRoles when user is missing or role IDs do not exist', async () => {
+    userRepo.findOne.mockResolvedValueOnce(null);
+    await expect(service.assignRoles('missing', ['r1'])).rejects.toThrow(
+      NotFoundException,
+    );
+
+    roleRepo.find.mockResolvedValueOnce([]);
+    await expect(
+      service.assignRoles('user-1', ['missing-role']),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('replaces assigned roles in user_roles', async () => {
+    const targetRole = { id: 'r2', name: RoleEnum.OFFICE_CLERK, users: [] };
+    const oldRole = {
+      id: 'r1',
+      name: RoleEnum.TEACHER,
+      users: [{ id: 'user-1' }],
+    };
+
+    roleRepo.find
+      .mockResolvedValueOnce([targetRole])
+      .mockResolvedValueOnce([oldRole, targetRole]);
+
+    const result = await service.assignRoles('user-1', ['r2']);
+    expect(result).toEqual([targetRole]);
+    expect(roleRepo.save).toHaveBeenCalledTimes(2);
+    expect(oldRole.users).toEqual([]);
+    expect(targetRole.users).toHaveLength(1);
   });
 });

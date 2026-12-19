@@ -8,7 +8,9 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { PasswordHasher } from '@nestjs/authentication';
-import { QueryFailedError, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
+import type { Role as RoleEnum } from '../../../config/roles.enum.js';
+import { isUniqueViolation } from '../../../utils/postgres-error.util.js';
 import { User } from '../../user.entity.js';
 import {
   ACCOUNT_DEACTIVATED_MESSAGE,
@@ -23,16 +25,7 @@ import {
 } from '../dto/auth-user-response.dto.js';
 import type { AuthenticatedUserDTO } from '../dto/authenticated-user.dto.js';
 import type { RegisterUserDTO } from '../dto/register-user.dto.js';
-
-const POSTGRES_UNIQUE_VIOLATION = '23505';
-
-function isUniqueViolation(error: unknown): boolean {
-  if (!(error instanceof QueryFailedError)) {
-    return false;
-  }
-  const driverError = error.driverError as { code?: unknown } | undefined;
-  return driverError?.code === POSTGRES_UNIQUE_VIOLATION;
-}
+import { Role } from '../entities/role.entity.js';
 
 /**
  * Handles password hashing, timing-safe credential verification, account lockout
@@ -43,6 +36,8 @@ export class CredentialsService {
   constructor(
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
+    @InjectRepository(Role)
+    private readonly roleRepo: Repository<Role>,
     private readonly passwordHasher: PasswordHasher,
   ) {}
 
@@ -159,10 +154,25 @@ export class CredentialsService {
       return null;
     }
 
+    // Load DB-backed role and permission assignments so changes take effect on the next request
+    const assignedRoles = await this.roleRepo.find({
+      where: { users: { id: user.id } },
+      relations: { permissions: true },
+    });
+
+    const roleNames = assignedRoles.map((r) => r.name as RoleEnum);
+    const permissionCodes = [
+      ...new Set(
+        assignedRoles.flatMap((r) => (r.permissions ?? []).map((p) => p.code)),
+      ),
+    ];
+
     return {
       id: user.id,
       isActive: user.isActive,
       role: user.role,
+      ...(roleNames.length ? { roles: roleNames } : {}),
+      ...(permissionCodes.length ? { permissions: permissionCodes } : {}),
     };
   }
 

@@ -5,15 +5,20 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
+  Put,
   UseGuards,
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { AuthService } from '../services/auth.service.js';
+import { AssignRolesDTO } from '../dto/assign-roles.dto.js';
 import type { AuthUserResponseDTO } from '../dto/auth-user-response.dto.js';
 import type { AuthenticatedUserDTO } from '../dto/authenticated-user.dto.js';
 import { LoginDTO } from '../dto/login.dto.js';
 import { RegisterUserDTO } from '../dto/register-user.dto.js';
+import { SetUserStatusDTO } from '../dto/set-user-status.dto.js';
+import { UpdateUserDTO } from '../dto/update-user.dto.js';
 import { Permission } from '../config/permissions.js';
 import { Public, RequirePermissions } from '../decorators/rbac.decorators.js';
 import { RbacGuard } from '../guards/rbac.guard.js';
@@ -70,5 +75,35 @@ export class AuthController {
   @RequirePermissions(Permission.ROLES_ASSIGN)
   getPermissions() {
     return this.authService.findAllPermissions();
+  }
+
+  @Patch('users/:id')
+  @RequirePermissions(Permission.USERS_UPDATE)
+  updateUser(
+    @Param('id') id: string,
+    @Body() dto: UpdateUserDTO,
+  ): Promise<AuthUserResponseDTO> {
+    return this.authService.updateUser(id, dto);
+  }
+
+  @Patch('users/:id/status')
+  @RequirePermissions(Permission.USERS_DEACTIVATE)
+  setUserStatus(
+    @Param('id') id: string,
+    @Body() dto: SetUserStatusDTO,
+  ): Promise<AuthUserResponseDTO> {
+    return this.authService.setUserActiveStatus(id, dto.isActive);
+  }
+
+  @Get('users/:id/roles')
+  @RequirePermissions(Permission.ROLES_ASSIGN)
+  getUserRoles(@Param('id') id: string) {
+    return this.authService.getUserRoles(id);
+  }
+
+  @Put('users/:id/roles')
+  @RequirePermissions(Permission.ROLES_ASSIGN)
+  assignRoles(@Param('id') id: string, @Body() dto: AssignRolesDTO) {
+    return this.authService.assignRoles(id, dto.roleIds);
   }
 }
