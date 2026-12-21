@@ -41,6 +41,7 @@ import {
 import {
   AdminUsersScreen,
   AttendanceHistoryScreen,
+  CalendarModeSwitch,
   ChildAttendanceScreen,
   ClassesScreen,
   ComingSoonScreen,
@@ -292,7 +293,7 @@ function App() {
       <section className="main-column">
         <header className="topbar">
           <button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Menu size={21} /></button>
-          <strong className="topbar-title">{pageTitle(location.pathname)}</strong>
+          <CalendarModeSwitch value={calendarSystem} onChange={setCalendarSystem} />
           <div className="topbar-actions">
             {allowedPaths.includes("/students") && (
               <form
@@ -332,40 +333,11 @@ function App() {
         <main className="page-content">
           <Routes>
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
-            <Route
-              path="/dashboard"
-              element={
-                <Dashboard
-                  user={user}
-                  role={role}
-                  displayName={displayName}
-                  calendarSystem={calendarSystem}
-                  onUnauthorized={handleUnauthorized}
-                />
-              }
-            />
+            <Route path="/dashboard" element={<Dashboard role={role} displayName={displayName} calendarSystem={calendarSystem} />} />
             <Route path="/login" element={<Navigate to="/dashboard" replace />} />
-            <Route
-              path="/profile"
-              element={
-                <ProfileScreen
-                  user={user}
-                  role={role}
-                  onUpdated={handleUserUpdated}
-                  onUnauthorized={handleUnauthorized}
-                />
-              }
-            />
-            {knownPaths.map((path) => (
-              <Route
-                key={path}
-                path={path}
-                element={
-                  <GuardedPage path={path} allowedPaths={allowedPaths}>
-                    {renderS1Screen(path, user, role, calendarSystem, setCalendarSystem, handleUnauthorized)}
-                  </GuardedPage>
-                }
-              />
+            <Route path="/profile" element={<ProfileScreen name={displayName} role={role} onSave={saveName} />} />
+            {Object.entries(pageDescriptions).map(([path]) => (
+              <Route key={path} path={path} element={<GuardedPage path={path} allowedPaths={allowedPaths}>{renderS1Screen(path, role, calendarSystem)}</GuardedPage>} />
             ))}
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
@@ -375,14 +347,7 @@ function App() {
   );
 }
 
-function renderS1Screen(
-  path: string,
-  user: AuthUser,
-  role: Role,
-  calendarSystem: CalendarSystem,
-  setCalendarSystem: (system: CalendarSystem) => void,
-  onUnauthorized: () => void,
-) {
+function renderS1Screen(path: string, role: Role, calendarSystem: CalendarSystem) {
   switch (path) {
     case "/users":
       return <AdminUsersScreen onUnauthorized={onUnauthorized} />;
@@ -391,42 +356,11 @@ function renderS1Screen(
     case "/students":
       return <StudentScreen user={user} role={role} calendarSystem={calendarSystem} onUnauthorized={onUnauthorized} />;
     case "/attendance":
-      return role === "Teacher" ? (
-        <TeacherAttendanceScreen
-          calendarSystem={calendarSystem}
-          setCalendarSystem={setCalendarSystem}
-          onUnauthorized={onUnauthorized}
-        />
-      ) : (
-        <AttendanceHistoryScreen
-          user={user}
-          role={role}
-          calendarSystem={calendarSystem}
-          setCalendarSystem={setCalendarSystem}
-          onUnauthorized={onUnauthorized}
-        />
-      );
+      return role === "Teacher" ? <TeacherAttendanceScreen calendarSystem={calendarSystem} /> : <AttendanceHistoryScreen role={role} calendarSystem={calendarSystem} />;
     case "/attendance-history":
-      return (
-        <AttendanceHistoryScreen
-          user={user}
-          role={role}
-          calendarSystem={calendarSystem}
-          setCalendarSystem={setCalendarSystem}
-          onUnauthorized={onUnauthorized}
-        />
-      );
-    case "/gradebook":
-      return <GradebookScreen role={role} calendarSystem={calendarSystem} onUnauthorized={onUnauthorized} />;
-    case "/grades":
-      return <StudentGradesScreen onUnauthorized={onUnauthorized} />;
+      return <AttendanceHistoryScreen role={role} calendarSystem={calendarSystem} />;
     case "/my-attendance":
-      return (
-        <StudentAttendanceScreen
-          calendarSystem={calendarSystem}
-          onUnauthorized={onUnauthorized}
-        />
-      );
+      return <StudentAttendanceScreen calendarSystem={calendarSystem} />;
     case "/child-attendance":
       return <ChildAttendanceScreen calendarSystem={calendarSystem} onUnauthorized={onUnauthorized} />;
     case "/guardians":
@@ -448,71 +382,9 @@ function GuardedPage({ path, allowedPaths, children }: { path: string; allowedPa
   return allowedPaths.includes(path) ? <>{children}</> : <Navigate to="/dashboard" replace state={{ denied: true }} />;
 }
 
-function CalendarToggle({ value, onChange }: { value: CalendarSystem; onChange: (system: CalendarSystem) => void }) {
-  return (
-    <div className="calendar-toggle navbar-calendar-toggle" role="group" aria-label="Calendar system">
-      <button
-        type="button"
-        className={value === "gregorian" ? "calendar-toggle-active" : ""}
-        aria-label="Gregorian calendar"
-        aria-pressed={value === "gregorian"}
-        title="Gregorian (GC)"
-        onClick={() => onChange("gregorian")}
-      >
-        GC
-      </button>
-      <button
-        type="button"
-        className={value === "ethiopian" ? "calendar-toggle-active" : ""}
-        aria-label="Ethiopian calendar"
-        aria-pressed={value === "ethiopian"}
-        title="Ethiopian (EC)"
-        onClick={() => onChange("ethiopian")}
-      >
-        EC
-      </button>
-    </div>
-  );
-}
-
-function buildAttendanceBars(rows: Array<{ date: string; status: string }>) {
-  const byDate = new Map<string, { present: number; absent: number; total: number }>();
-  for (const row of rows) {
-    const key = localIsoDateKey(row.date);
-    const entry = byDate.get(key) ?? { present: 0, absent: 0, total: 0 };
-    entry.total += 1;
-    if (row.status === "PRESENT" || row.status === "LATE" || row.status === "EXCUSED") entry.present += 1;
-    else entry.absent += 1;
-    byDate.set(key, entry);
-  }
-  return [...byDate.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .slice(-7)
-    .map(([dateKey, counts]) => {
-      const dt = new Date(`${dateKey}T12:00:00Z`);
-      return {
-        label: new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "Africa/Addis_Ababa" }).format(dt),
-        presentPct: Math.round((counts.present / counts.total) * 100),
-        absentPct: Math.round((counts.absent / counts.total) * 100),
-      };
-    });
-}
-
-type StatItem = { label: string; value: string; detail: string; icon: Icon; tone: string; trend?: "up" | "down"; to?: string };
-
-function Dashboard({
-  user,
-  role,
-  displayName,
-  calendarSystem,
-  onUnauthorized,
-}: {
-  user: AuthUser;
-  role: Role;
-  displayName: string;
-  calendarSystem: CalendarSystem;
-  onUnauthorized: () => void;
-}) {
+function Dashboard({ role, displayName, calendarSystem }: { role: Role; displayName: string; calendarSystem: CalendarSystem }) {
+  const copy = roleCopy[role];
+  const stats = statSets[role];
   const week = currentSchoolWeek(calendarSystem);
   const firstName = user.firstName || displayName.trim().split(/\s+/)[0] || role;
   const hour = new Date().getHours();
@@ -659,20 +531,8 @@ function Dashboard({
   return (
     <>
       <section className="welcome-row">
-        <div>
-          <p className="eyebrow">{formatDate(todayInAddis(), calendarSystem, { weekday: true }).toUpperCase()}</p>
-          <h1>{timeGreeting}, {firstName}<span className="greeting-period">.</span></h1>
-          <p className="welcome-subtitle">{roleDescriptions[role]}</p>
-        </div>
-        <div className="welcome-actions">
-          <button
-            type="button"
-            className="date-button"
-            onClick={() => navigate(attendancePath)}
-          >
-            <CalendarDays size={17} /> Today
-          </button>
-        </div>
+        <div><p className="eyebrow">{formatDate(new Date(), calendarSystem, { weekday: true }).toUpperCase()}</p><h1>{timeGreeting}, {firstName}<span className="greeting-period">.</span></h1><p className="welcome-subtitle">{copy.description}</p></div>
+        <div className="welcome-actions"><button className="date-button"><CalendarDays size={17} /> Today</button></div>
       </section>
 
       <section className={`stat-grid ${loading ? "is-loading" : ""}`} aria-label="School summary">
@@ -772,11 +632,6 @@ function Dashboard({
       <footer className="page-footer"><span>Owlrn <b>·</b> School workspace</span><span>Live API <b>·</b> {calendarSystem === "ethiopian" ? "Ethiopian" : "Gregorian"} dates</span></footer>
     </>
   );
-}
-
-function pageTitle(path: string) {
-  const known = Object.values(navigation).flat().find((item) => item.path === path);
-  return known?.label ?? (path === "/dashboard" || path === "/" ? "Overview" : path === "/profile" ? "Your profile" : path === "/coming-soon" ? "More features" : "Workspace");
 }
 
 function quickActions(role: Role) {
