@@ -79,8 +79,9 @@ export function formatDate(date: Date, system: CalendarSystem, options: { weekda
     ...(options.year === false ? {} : { year: "numeric" }),
     ...(options.weekday ? { weekday: "long" } : {}),
   });
+  const formatted = formatter.format(date).replace(/\s+(?:AM|ERA1)\b/gi, "");
   const suffix = system === "ethiopian" && options.year !== false ? " E.C." : "";
-  return `${formatter.format(date)}${suffix}`;
+  return `${formatted}${suffix}`;
 }
 
 export function formatMonthHeading(anchor: Date, system: CalendarSystem) {
@@ -116,11 +117,29 @@ export function getMonthCalendar(anchor: Date, system: CalendarSystem, now = new
 }
 
 export function shiftCalendarMonth(anchor: Date, system: CalendarSystem, amount: number) {
+  if (amount === 0) {
+    return anchor;
+  }
   if (system === "gregorian") {
     const parts = readParts(anchor, system);
     return new Date(Date.UTC(parts.year, parts.month - 1 + amount, 15, 12));
   }
-  return addDays(anchor, amount * 35);
+
+  let current = startOfMonth(anchor, system);
+  const steps = Math.abs(amount);
+  const forward = amount > 0;
+
+  for (let i = 0; i < steps; i += 1) {
+    if (forward) {
+      const parts = readParts(current, system);
+      // Months 1-12 have 30 days; Pagume (month 13) has 5 or 6 days.
+      const jump = parts.month === 13 ? 7 : 30;
+      current = startOfMonth(addDays(current, jump), system);
+    } else {
+      current = startOfMonth(addDays(current, -1), system);
+    }
+  }
+  return current;
 }
 
 export function isoDate(date: Date) {
@@ -128,4 +147,18 @@ export function isoDate(date: Date) {
   const month = String(date.getUTCMonth() + 1).padStart(2, "0");
   const day = String(date.getUTCDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+/** Converts a date-only string or UTC ISO timestamp into YYYY-MM-DD in Addis Ababa time. */
+export function localIsoDateKey(raw: string | Date): string {
+  const str = typeof raw === "string" ? raw : raw.toISOString();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    return str;
+  }
+  const dt = new Date(str);
+  if (Number.isNaN(dt.getTime())) {
+    return str.slice(0, 10);
+  }
+  const parts = readParts(dt, "gregorian");
+  return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
 }

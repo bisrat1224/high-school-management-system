@@ -27,4 +27,30 @@ describe("calendar utilities", () => {
 
     expect(next).not.toBe(current);
   });
+
+  it("steps through Pagume without drifting when navigating Ethiopian months", () => {
+    // 2026-08-20 is Nehase 14, 2018 E.C. (month 12)
+    const nehase = new Date("2026-08-20T12:00:00Z");
+    const pagume = shiftCalendarMonth(nehase, "ethiopian", 1);
+    const meskerem = shiftCalendarMonth(pagume, "ethiopian", 1);
+    const backToPagume = shiftCalendarMonth(meskerem, "ethiopian", -1);
+    const backToNehase = shiftCalendarMonth(backToPagume, "ethiopian", -1);
+
+    expect(formatMonthHeading(nehase, "ethiopian")).toMatch(/^Nehas+e 2018 E\.C\.$/);
+    expect(formatMonthHeading(pagume, "ethiopian")).toMatch(/^Pagumen? 2018 E\.C\.$/);
+    expect(formatMonthHeading(meskerem, "ethiopian")).toBe("Meskerem 2019 E.C.");
+    expect(formatMonthHeading(backToPagume, "ethiopian")).toMatch(/^Pagumen? 2018 E\.C\.$/);
+    expect(formatMonthHeading(backToNehase, "ethiopian")).toMatch(/^Nehas+e 2018 E\.C\.$/);
+
+    // Round-trip 13 months forward and back returns to the exact starting month
+    let cursor = nehase;
+    for (let i = 0; i < 13; i += 1) {
+      cursor = shiftCalendarMonth(cursor, "ethiopian", 1);
+    }
+    expect(formatMonthHeading(cursor, "ethiopian")).toMatch(/^Nehas+e 2019 E\.C\.$/);
+    for (let i = 0; i < 13; i += 1) {
+      cursor = shiftCalendarMonth(cursor, "ethiopian", -1);
+    }
+    expect(formatMonthHeading(cursor, "ethiopian")).toMatch(/^Nehas+e 2018 E\.C\.$/);
+  });
 });
