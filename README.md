@@ -33,7 +33,23 @@ To create a production build:
 npm run build
 ```
 
-The frontend currently uses a local demo persona selector until authentication is connected to the backend.
+The frontend is a React + TypeScript + Vite application (**Owlrn**) connected directly to the NestJS backend via cookie sessions (`credentials: "include"`). Copy `frontend/.env.example` to `frontend/.env` if you need to override `VITE_API_URL` (defaults to `http://<hostname>:3000`).
+
+To run migrations and seed demo accounts (password defaults to `HsmsDemo1!`):
+
+```bash
+cd backend
+npm run build
+npm run typeorm -- migration:run -d dist/config/data-source.js
+npm run seed
+```
+
+To run tests:
+
+```bash
+cd frontend && npm test
+cd backend && npm run lint && npm test && npm run test:e2e
+```
 
 ## Structure
 

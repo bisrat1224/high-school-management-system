@@ -1,76 +1,85 @@
-# High School Management System (HSMS) — User Guide
+# Owlrn (HSMS) — User Guide
 
-Welcome to the Sprint 1 User Guide for the High School Management System (HSMS) frontend. This guide walks through how to run the application locally and use each of the implemented workflows.
-
-> **Demo Mode Note:** During Sprint 1, the frontend uses mock data and `sessionStorage` so all screens can be previewed and tested while backend API PRs are finalized and merged. No live database changes occur in demo mode.
+Guide for running **Owlrn** locally and using the connected **Sprint 1** and **Sprint 2** workflows.
 
 ---
 
 ## 1. Getting Started (Running Locally)
 
-1. Open the repository folder in **Visual Studio Code**.
-2. Install or enable the **Live Server** extension.
-3. Open any page inside `frontend/public/` (for example, `login.html`), right-click, and select **Open with Live Server**.
-4. To run the automated unit tests, open a terminal at the repo root and run:
-   `cd frontend; node --test; cd ..`
+1. Install dependencies once:
+   - Backend: `cd backend && npm install`
+   - Frontend: `cd frontend && npm install`
+2. Configure `backend/.env` from `backend/.env.example` and run database migrations:
+   - `cd backend && npm run build && npm run typeorm -- migration:run -d dist/config/data-source.js`
+3. Start the backend API (`http://localhost:3000`):
+   - `cd backend && node --env-file-if-exists=.env dist/main.js`
+4. Start the React/Vite frontend (`http://localhost:5173`):
+   - `cd frontend && npm run dev`
+5. Sign in with a seeded account (synthetic demo data only — see `backend/src/scripts/seed.ts`).
 
 ---
 
-## 2. Role-Based Login (`login.html` — Issue #45)
+## 2. Role Workspaces
 
-Use the login screen to sign in according to your role:
+- **Administrator:** Overview, User management, **Staff & subjects**, Students, Attendance, **Gradebook**, Reports.
+- **Office Clerk:** Overview, Students (including **Transfer & promote**), Attendance, Guardians.
+- **Teacher:** Overview, My classes, Students, Take attendance, Attendance history (with **Correct** & **History** timeline), **Gradebook**.
+- **Student:** Overview, My attendance, **My grades**, My classes.
+- **Parent / Guardian:** Overview, Child attendance, Notifications.
 
-* **Roles available:**
-  * **Clerk / Registrar** — Redirects to Student Search (`student-search.html`)
-  * **Teacher** — Redirects to Attendance (`attendance.html`)
-  * **Administrator** — Redirects to Student Search (`student-search.html`)
-* **Steps to sign in:**
-  1. Select your **Role** from the dropdown.
-  2. Enter a valid **Email or User ID** (e.g., `clerk@hsms.edu.et` or `TCH/102`).
-  3. Enter a **Password** (at least 6 characters in demo mode).
-  4. Click **Sign in**.
-* **Validation & Forgot Password:**
-  * Empty identifiers or passwords shorter than 6 characters display an inline error message.
-  * Clicking **Forgot password?** displays a demo notice directing users to contact their school administrator until backend password reset is enabled.
+All date views support switching between **Ethiopian** and **Gregorian** calendars in Addis Ababa time (`EAT`).
 
 ---
 
-## 3. Student Search (`student-search.html` — Issue #47)
+## 3. Staff, Subjects, and Teaching Assignments (Sprint 2 — `#15`, `#52`)
 
-Available to **Clerks / Registrars** and **Administrators** for quickly locating student records.
+Available to **Administrators** under **Staff & subjects** (`/staff`):
 
-1. Open `frontend/public/student-search.html`.
-2. Type a student's name, ID, or filter criteria into the search bar.
-3. Review the matching student records displayed in the results card.
-
----
-
-## 4. Teacher Attendance Entry (`attendance-entry.html` — Issue #48)
-
-Used by **Teachers** to record daily attendance for a class section.
-
-1. Open `frontend/public/attendance-entry.html`.
-2. Select a **Grade & Section** (`Grade 9 — Section A` or `Grade 10 — Section B`).
-3. Confirm or update the **Date** (defaults to today).
-4. Mark attendance:
-   * Use **All Present** or **All Absent** to bulk-fill the roster quickly.
-   * Adjust individual student statuses (`Present`, `Absent`, `Late`, `Excused`) and add an optional note if needed.
-5. Watch the live summary cards (**Total**, **Present**, **Absent**, **Late**, **Excused**) update automatically.
-6. Click **Save Attendance**.
-   * A green confirmation message appears and the record is saved to `sessionStorage` under `hsms_demo_attendance_<classId>_<date>`.
+1. **Staff profiles:** Search staff, create employment profiles for existing user accounts, and update department, position, employment status, hire date, leave balance days, and reference-only salary grade/monthly values (no payroll calculations are performed). Salary reference fields are hidden from non-administrators.
+2. **Subjects:** Add configurable subjects by code, name, grade level, and department without code changes. Toggle active/inactive status or remove subjects (subjects referenced by existing records are deactivated rather than deleted).
+3. **Teaching assignments:** Assign a teacher to a subject, grade, section, and academic year. Changes immediately update authorization scope for attendance and gradebook access.
 
 ---
 
-## 5. Attendance Summary (`attendance.html` — Issue #49)
+## 4. Gradebook and Mark Entry (Sprint 2 — `#16`, `#17`, `#53`)
 
-Used to view aggregated attendance counts and summaries.
+Available to **Teachers** (assigned classes & subjects only) and **Administrators** under **Gradebook** (`/gradebook`):
 
-1. Open `frontend/public/attendance.html` (or click **View summary (#49)** from the Attendance Entry header).
-2. Review the summarized attendance figures across students and dates.
+1. Choose **Class**, **Subject**, and **Semester** (`1` or `2`).
+2. Add weighted assessments (`quiz`, `test`, `assignment`, `midterm`, `final`, `other`) with a max mark and percentage weight. Check the total weight badge (target: `100%`).
+3. Enter marks inline for each enrolled student. Marks are validated against `0..maxMark` and live totals/letter grades update immediately.
+4. **Automatic local drafts:** Unsaved marks are auto-saved in `localStorage` so brief disconnects do not lose work. Click **Save marks** to persist changes and clear the local draft.
+5. **Audit trail:** Click the history icon on any assessment to view immutable create/update/delete mark audit records.
+6. **Publication:** Toggle **Publish results** / **Unpublish results**. Unpublished subjects remain strictly hidden from students and parents.
 
 ---
 
-## 6. Troubleshooting
+## 5. Student Grades (Sprint 2 — `#18`)
 
-- **`Cannot GET /frontend/public/<page>.html`:** If you are viewing a feature branch before all PRs are merged into `main`, only the HTML file belonging to that branch exists in `frontend/public/`. Switch branches locally to preview other pages, or pull `main` once all PRs are merged.
-- **Resetting demo data:** Close the browser tab or clear `sessionStorage` in browser DevTools (Application → Session Storage) to wipe temporary login sessions and saved attendance entries.
+Available to **Students** under **My grades** (`/grades`):
+
+- Header shows student name, ID, grade/section, academic year, and semester selector.
+- **Published** subjects display the teacher, assessment breakdown, exact weighted total (`/100`), letter grade, and `Published` badge.
+- **Unpublished** subjects display `—` and `Not yet published`.
+- The summary card shows published total, average, and class rank (`Pending final results` until all subjects are published).
+- Use **Download** to export a CSV summary or **Print** for a print-friendly report card.
+
+---
+
+## 6. Attendance Corrections & Audit History (Sprint 2 — `#19`, `#54`)
+
+On **Attendance calendar** (`/attendance-history` or `/attendance` for oversight roles):
+
+1. Select a class and date on the Ethiopian or Gregorian calendar.
+2. Click **History** on any saved record to open its immutable audit timeline (previous status, new status, reason, actor, and timestamp in EAT).
+3. Roles with `attendance:correct` (Teachers) see a **Correct** button. Choose the new status (`Present`, `Absent`, `Late`, `Excused`) and enter a **mandatory non-empty reason** before saving. Corrections update `absent_dates` consistently and append an immutable audit log entry.
+
+---
+
+## 7. Student Transfers & Promotions (Sprint 2 — `#20`, `#55`)
+
+Available to **Office Clerks** and **Administrators** inside any student profile modal on **Students** (`/students`):
+
+- Choose **Internal transfer** (destination class + section), **External transfer** (destination school), or **Promote** (new academic year + class + section), along with effective academic year and optional reason.
+- Prior enrollment, attendance, and grade records are never deleted or overwritten.
+- The **Enrollment history** section displays preserved enrollments and the full transfer/promotion audit log.
