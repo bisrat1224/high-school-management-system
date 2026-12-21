@@ -165,6 +165,10 @@ function App() {
   const allowedPaths = [...navigation[role].map((item) => item.path), "/profile", "/coming-soon"];
 
   useEffect(() => {
+    if (location.pathname === "/" || location.pathname === "/signup") {
+      setCheckingSession(false);
+      return;
+    }
     const controller = new AbortController();
     authApi
       .me(controller.signal)
@@ -178,6 +182,8 @@ function App() {
         if (!controller.signal.aborted) setCheckingSession(false);
       });
     return () => controller.abort();
+    // Only check session once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

@@ -615,6 +615,9 @@ export class AttendanceService {
   }
 
   async getDailySummary(date: string): Promise<AttendanceSummary> {
+    if (!date || typeof date !== 'string' || !date.trim()) {
+      throw new BadRequestException('date query parameter is required');
+    }
     const targetDate = toDateOnly(date);
     return this.computeSummary({ date: targetDate });
   }

@@ -34,6 +34,10 @@ export function createDataSourceOptions(
     synchronize: false,
     logging,
     useUTC: true,
+    extra: {
+      max: 20,
+      idleTimeoutMillis: 30_000,
+    },
     ...(env.DB_SSL === 'true' ? { ssl: true } : {}),
     entities: [path.join(rootDir, '**', `*.entity.${extension}`)],
     migrations: [path.join(rootDir, 'migrations', `*.${extension}`)],
