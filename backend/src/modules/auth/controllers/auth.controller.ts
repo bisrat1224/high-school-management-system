@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
@@ -75,6 +76,12 @@ export class AuthController {
   @RequirePermissions(Permission.ROLES_ASSIGN)
   getPermissions() {
     return this.authService.findAllPermissions();
+  }
+
+  @Get('users')
+  @RequirePermissions(Permission.USERS_UPDATE)
+  getUsers(@Query('q') q?: string): Promise<AuthUserResponseDTO[]> {
+    return this.authService.listUsers(q);
   }
 
   @Patch('users/:id')

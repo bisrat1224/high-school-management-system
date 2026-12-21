@@ -118,4 +118,20 @@ export class GuardiansService {
       relations: { guardian: { user: true } },
     });
   }
+
+  async findLinksForCurrentGuardian(
+    currentUser: AuthenticatedUserDTO,
+  ): Promise<StudentGuardian[]> {
+    const guardian = await this.guardianRepo.findOne({
+      where: { userId: currentUser.id },
+    });
+    if (!guardian) {
+      return [];
+    }
+    return this.linkRepo.find({
+      where: { guardianId: guardian.id },
+      relations: { student: { user: true } },
+      order: { isPrimary: 'DESC', createdAt: 'ASC' },
+    });
+  }
 }

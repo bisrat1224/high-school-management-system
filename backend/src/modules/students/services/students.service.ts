@@ -34,8 +34,13 @@ const STAFF_READ_ROLES = new Set<Role>([
   Role.GUIDANCE_COUNSELOR,
 ]);
 
+export type StudentSearchItem = Student & {
+  guardianName?: string | null;
+  guardianPhone?: string | null;
+};
+
 export interface PaginatedStudentsResult {
-  items: Student[];
+  items: StudentSearchItem[];
   total: number;
   page: number;
   limit: number;
@@ -178,63 +183,188 @@ export class StudentsService {
   }
 
   /**
-   * Searches student records with parameterized filters and pagination (NFR-8.4).
+   * Searches student records in a single parameterized SQL round trip with pagination,
+   * guardian join (staff only), teacher assignment scoping, and slim projections (NFR-8.4 / BR18).
    */
   async searchStudents(
     query: SearchStudentsQueryDTO,
+    currentUser?: AuthenticatedUserDTO,
   ): Promise<PaginatedStudentsResult> {
     const page = query.page ?? DEFAULT_PAGE;
     const limit = query.limit ?? DEFAULT_PAGE_LIMIT;
+    const roles = currentUser
+      ? new Set<Role>([
+          ...(currentUser.role ? [currentUser.role] : []),
+          ...(currentUser.roles ?? []),
+        ])
+      : new Set<Role>();
+    const isStaff =
+      !currentUser || [...roles].some((role) => STAFF_READ_ROLES.has(role));
 
-    const qb = this.studentRepo
-      .createQueryBuilder('student')
-      .innerJoinAndSelect('student.user', 'user');
+    if (!isStaff && (!roles.has(Role.TEACHER) || !currentUser)) {
+      return { items: [], total: 0, page, limit };
+    }
 
+    const params: unknown[] = [];
+    const pushParam = (value: unknown): string => {
+      params.push(value);
+      return `$${params.length}`;
+    };
+
+    const conditions: string[] = [];
     if (query.q?.trim()) {
-      const term = `%${query.q.trim()}%`;
-      qb.andWhere(
-        '(student.studentId ILIKE :term OR user.firstName ILIKE :term OR user.fathersName ILIKE :term OR user.grandFathersname ILIKE :term)',
-        { term },
+      const p = pushParam(`%${query.q.trim()}%`);
+      conditions.push(
+        `(s.student_id ILIKE ${p} OR u.first_name ILIKE ${p} OR u.fathers_name ILIKE ${p} OR u.grand_fathers_name ILIKE ${p})`,
       );
     }
     if (query.gradeLevel !== undefined) {
-      qb.andWhere('student.gradeLevel = :gradeLevel', {
-        gradeLevel: query.gradeLevel,
-      });
+      conditions.push(`s.grade_level = ${pushParam(query.gradeLevel)}`);
     }
     if (query.section?.trim()) {
-      qb.andWhere('student.section = :section', {
-        section: query.section.trim(),
-      });
+      conditions.push(`s.section = ${pushParam(query.section.trim())}`);
     }
     if (query.academicYear?.trim()) {
-      qb.andWhere('student.academicYear = :academicYear', {
-        academicYear: query.academicYear.trim(),
-      });
+      conditions.push(
+        `s.academic_year = ${pushParam(query.academicYear.trim())}`,
+      );
     }
     if (query.classId || query.sectionId) {
-      qb.innerJoin(
-        Enrollment,
-        'enrollment',
-        'enrollment.studentId = student.id',
-      );
+      const enrollConds = ['fe.student_id = s.id'];
       if (query.classId) {
-        qb.andWhere('enrollment.classId = :classId', {
-          classId: query.classId,
-        });
+        enrollConds.push(`fe.class_id = ${pushParam(query.classId)}`);
       }
       if (query.sectionId) {
-        qb.andWhere('enrollment.sectionId = :sectionId', {
-          sectionId: query.sectionId,
-        });
+        enrollConds.push(`fe.section_id = ${pushParam(query.sectionId)}`);
       }
+      conditions.push(
+        `EXISTS (SELECT 1 FROM "enrollments" fe WHERE ${enrollConds.join(' AND ')})`,
+      );
+    }
+    if (!isStaff && currentUser) {
+      const teacherUserParam = pushParam(currentUser.id);
+      const activeParam = pushParam(EnrollmentStatus.ACTIVE);
+      conditions.push(`EXISTS (
+        SELECT 1
+        FROM "enrollments" te
+        INNER JOIN "classes" tc ON tc.id = te.class_id
+        INNER JOIN "teachers" t ON t.user_id = ${teacherUserParam}
+        WHERE te.student_id = s.id
+          AND te.status = ${activeParam}
+          AND (
+            EXISTS (
+              SELECT 1 FROM "sections" ts
+              WHERE ts.class_id = te.class_id AND ts.homeroom_teacher_id = t.id
+            )
+            OR EXISTS (
+              SELECT 1 FROM "teacher_subjects" tsub
+              WHERE tsub.teacher_id = t.id
+                AND tsub.grade_level = tc.grade_level
+                AND tsub.academic_year = tc.academic_year
+            )
+          )
+      )`);
     }
 
-    const [items, total] = await qb
-      .orderBy('student.studentId', 'ASC')
-      .skip((page - 1) * limit)
-      .take(limit)
-      .getManyAndCount();
+    const whereClause = conditions.length
+      ? `WHERE ${conditions.join(' AND ')}`
+      : '';
+    const guardianJoin = isStaff
+      ? `LEFT JOIN LATERAL (
+           SELECT
+             NULLIF(TRIM(CONCAT_WS(' ', gu.first_name, gu.fathers_name)), '') AS guardian_name,
+             COALESCE(g.emergency_phone, gu.phone_number) AS guardian_phone
+           FROM "student_guardians" sg
+           INNER JOIN "guardians" g ON g.id = sg.guardian_id
+           INNER JOIN "users" gu ON gu.id = g.user_id
+           WHERE sg.student_id = s.id AND sg.is_verified = true
+           ORDER BY sg.is_primary DESC, sg.created_at ASC
+           LIMIT 1
+         ) lg ON true`
+      : '';
+    const guardianSelect = isStaff
+      ? ', lg.guardian_name AS "guardianName", lg.guardian_phone AS "guardianPhone"'
+      : '';
+
+    const countParamsLength = params.length;
+    const limitParam = pushParam(limit);
+    const offsetParam = pushParam((page - 1) * limit);
+
+    const rows: Array<{
+      id: string;
+      userId: string;
+      studentId: string;
+      gradeLevel: number;
+      section: string;
+      academicYear: string;
+      enrollmentStatus: EnrollmentStatus;
+      isClassRepresentative: boolean;
+      firstName: string;
+      fathersName: string;
+      grandFathersname: string;
+      guardianName?: string | null;
+      guardianPhone?: string | null;
+      totalCount: number;
+    }> = await this.studentRepo.manager.query(
+      `SELECT
+         s.id,
+         s.user_id AS "userId",
+         s.student_id AS "studentId",
+         s.grade_level AS "gradeLevel",
+         s.section,
+         s.academic_year AS "academicYear",
+         s.enrollment_status AS "enrollmentStatus",
+         s.is_class_representative AS "isClassRepresentative",
+         u.first_name AS "firstName",
+         u.fathers_name AS "fathersName",
+         u.grand_fathers_name AS "grandFathersname"
+         ${guardianSelect},
+         COUNT(*) OVER()::int AS "totalCount"
+       FROM "students" s
+       INNER JOIN "users" u ON u.id = s.user_id
+       ${guardianJoin}
+       ${whereClause}
+       ORDER BY s.student_id ASC
+       LIMIT ${limitParam}
+       OFFSET ${offsetParam}`,
+      params,
+    );
+
+    let total = rows[0]?.totalCount ?? 0;
+    if (rows.length === 0 && page > 1) {
+      const countRows: Array<{ total: number }> =
+        await this.studentRepo.manager.query(
+          `SELECT COUNT(*)::int AS total
+           FROM "students" s
+           INNER JOIN "users" u ON u.id = s.user_id
+           ${whereClause}`,
+          params.slice(0, countParamsLength),
+        );
+      total = countRows[0]?.total ?? 0;
+    }
+
+    const items = rows.map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      studentId: row.studentId,
+      gradeLevel: row.gradeLevel,
+      section: row.section,
+      academicYear: row.academicYear,
+      enrollmentStatus: row.enrollmentStatus,
+      isClassRepresentative: row.isClassRepresentative,
+      user: {
+        id: row.userId,
+        firstName: row.firstName,
+        fathersName: row.fathersName,
+        grandFathersname: row.grandFathersname,
+      },
+      ...(isStaff && row.guardianName
+        ? { guardianName: row.guardianName }
+        : {}),
+      ...(isStaff && row.guardianPhone
+        ? { guardianPhone: row.guardianPhone }
+        : {}),
+    })) as StudentSearchItem[];
 
     return { items, total, page, limit };
   }

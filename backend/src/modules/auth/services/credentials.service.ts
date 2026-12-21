@@ -141,38 +141,62 @@ export class CredentialsService {
    * Returning null immediately invalidates access for deleted or deactivated users.
    */
   async findActiveUserById(id: string): Promise<AuthenticatedUserDTO | null> {
-    const user = await this.userRepo.findOne({
-      where: { id },
-      select: {
-        id: true,
-        isActive: true,
-        role: true,
-      },
-    });
+    // Single parameterized query keeps DB-backed auth fresh (SRS BR02) in 1 round trip
+    const rows: Array<{
+      id: string;
+      isActive: boolean;
+      username: string | null;
+      firstName: string;
+      fathersName: string;
+      grandFathersname: string;
+      email: string | null;
+      role: RoleEnum;
+      roles: RoleEnum[];
+      permissions: string[];
+    }> = await this.userRepo.manager.query(
+      `SELECT
+         u.id,
+         u.is_active AS "isActive",
+         u.username,
+         u.first_name AS "firstName",
+         u.fathers_name AS "fathersName",
+         u.grand_fathers_name AS "grandFathersname",
+         u.email,
+         u.role,
+         COALESCE(
+           ARRAY_AGG(DISTINCT r.name) FILTER (WHERE r.name IS NOT NULL),
+           '{}'
+         ) AS roles,
+         COALESCE(
+           ARRAY_AGG(DISTINCT p.code) FILTER (WHERE p.code IS NOT NULL),
+           '{}'
+         ) AS permissions
+       FROM "users" u
+       LEFT JOIN "user_roles" ur ON ur.user_id = u.id
+       LEFT JOIN "roles" r ON r.id = ur.role_id
+       LEFT JOIN "role_permissions" rp ON rp."rolesId" = r.id
+       LEFT JOIN "permissions" p ON p.id = rp."permissionsId"
+       WHERE u.id = $1
+       GROUP BY u.id`,
+      [id],
+    );
 
-    if (!user || !user.isActive) {
+    const row = rows[0];
+    if (!row || !row.isActive) {
       return null;
     }
 
-    // Load DB-backed role and permission assignments so changes take effect on the next request
-    const assignedRoles = await this.roleRepo.find({
-      where: { users: { id: user.id } },
-      relations: { permissions: true },
-    });
-
-    const roleNames = assignedRoles.map((r) => r.name as RoleEnum);
-    const permissionCodes = [
-      ...new Set(
-        assignedRoles.flatMap((r) => (r.permissions ?? []).map((p) => p.code)),
-      ),
-    ];
-
     return {
-      id: user.id,
-      isActive: user.isActive,
-      role: user.role,
-      ...(roleNames.length ? { roles: roleNames } : {}),
-      ...(permissionCodes.length ? { permissions: permissionCodes } : {}),
+      id: row.id,
+      isActive: row.isActive,
+      username: row.username,
+      firstName: row.firstName,
+      fathersName: row.fathersName,
+      grandFathersname: row.grandFathersname,
+      email: row.email,
+      role: row.role,
+      ...(row.roles?.length ? { roles: row.roles } : {}),
+      ...(row.permissions?.length ? { permissions: row.permissions } : {}),
     };
   }
 

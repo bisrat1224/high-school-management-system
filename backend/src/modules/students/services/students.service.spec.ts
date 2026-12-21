@@ -31,15 +31,28 @@ describe('StudentsService', () => {
     findOne: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
     createQueryBuilder: ReturnType<typeof vi.fn>;
+    manager: { query: ReturnType<typeof vi.fn> };
   };
   let userRepo: { findOne: ReturnType<typeof vi.fn> };
-  let classRepo: { findOne: ReturnType<typeof vi.fn> };
-  let sectionRepo: { findOne: ReturnType<typeof vi.fn> };
+  let classRepo: {
+    find: ReturnType<typeof vi.fn>;
+    findOne: ReturnType<typeof vi.fn>;
+  };
+  let sectionRepo: {
+    find: ReturnType<typeof vi.fn>;
+    findOne: ReturnType<typeof vi.fn>;
+  };
   let guardianRepo: { findOne: ReturnType<typeof vi.fn> };
-  let sgRepo: { findOne: ReturnType<typeof vi.fn> };
+  let sgRepo: {
+    find: ReturnType<typeof vi.fn>;
+    findOne: ReturnType<typeof vi.fn>;
+  };
   let enrollmentRepo: { findOne: ReturnType<typeof vi.fn> };
   let teacherRepo: { findOne: ReturnType<typeof vi.fn> };
-  let teacherSubjectRepo: { findOne: ReturnType<typeof vi.fn> };
+  let teacherSubjectRepo: {
+    find: ReturnType<typeof vi.fn>;
+    findOne: ReturnType<typeof vi.fn>;
+  };
   let service: StudentsService;
 
   beforeEach(() => {
@@ -59,17 +72,28 @@ describe('StudentsService', () => {
       findOne: vi.fn(),
       save: vi.fn((s: Student) => Promise.resolve(s)),
       createQueryBuilder: vi.fn(),
+      manager: { query: vi.fn(() => Promise.resolve([])) },
     };
     userRepo = { findOne: vi.fn(() => Promise.resolve({ id: 'u1' })) };
-    classRepo = { findOne: vi.fn(() => Promise.resolve({ id: 'c1' })) };
+    classRepo = {
+      find: vi.fn(() => Promise.resolve([])),
+      findOne: vi.fn(() => Promise.resolve({ id: 'c1' })),
+    };
     sectionRepo = {
+      find: vi.fn(() => Promise.resolve([])),
       findOne: vi.fn(() => Promise.resolve({ id: 's1', classId: 'c1' })),
     };
     guardianRepo = { findOne: vi.fn(() => Promise.resolve(null)) };
-    sgRepo = { findOne: vi.fn(() => Promise.resolve(null)) };
+    sgRepo = {
+      find: vi.fn(() => Promise.resolve([])),
+      findOne: vi.fn(() => Promise.resolve(null)),
+    };
     enrollmentRepo = { findOne: vi.fn(() => Promise.resolve(null)) };
     teacherRepo = { findOne: vi.fn(() => Promise.resolve(null)) };
-    teacherSubjectRepo = { findOne: vi.fn(() => Promise.resolve(null)) };
+    teacherSubjectRepo = {
+      find: vi.fn(() => Promise.resolve([])),
+      findOne: vi.fn(() => Promise.resolve(null)),
+    };
 
     service = new StudentsService(
       dataSource as unknown as DataSource,
@@ -219,5 +243,71 @@ describe('StudentsService', () => {
         role: Role.TEACHER,
       }),
     ).resolves.toMatchObject({ id: 'st-1' });
+  });
+
+  it('scopes searchStudents to assigned classes via SQL EXISTS for teachers and omits guardian fields', async () => {
+    studentRepo.manager.query.mockResolvedValueOnce([
+      {
+        id: 'st-1',
+        userId: 'u1',
+        studentId: 'HS/1',
+        gradeLevel: 9,
+        section: 'A',
+        academicYear: '2026/2027',
+        enrollmentStatus: EnrollmentStatus.ACTIVE,
+        isClassRepresentative: false,
+        firstName: 'Selam',
+        fathersName: 'Tadesse',
+        grandFathersname: 'Bekele',
+        totalCount: 1,
+      },
+    ]);
+
+    const teacherResult = await service.searchStudents(
+      { page: 1, limit: 10 },
+      { id: 'tu1', isActive: true, role: Role.TEACHER },
+    );
+
+    const [sql, params] = studentRepo.manager.query.mock.calls[0];
+    expect(sql).toContain('EXISTS');
+    expect(sql).not.toContain('LEFT JOIN LATERAL');
+    expect(params).toEqual(['tu1', EnrollmentStatus.ACTIVE, 10, 0]);
+    expect(teacherResult.total).toBe(1);
+    expect(teacherResult.items[0].guardianName).toBeUndefined();
+  });
+
+  it('attaches verified primary guardian details in one SQL query for staff searches', async () => {
+    studentRepo.manager.query.mockResolvedValueOnce([
+      {
+        id: 'st-1',
+        userId: 'u1',
+        studentId: 'HS/1',
+        gradeLevel: 9,
+        section: 'A',
+        academicYear: '2026/2027',
+        enrollmentStatus: EnrollmentStatus.ACTIVE,
+        isClassRepresentative: false,
+        firstName: 'Selam',
+        fathersName: 'Tadesse',
+        grandFathersname: 'Bekele',
+        guardianName: 'Abel Bekele',
+        guardianPhone: '+251911000001',
+        totalCount: 1,
+      },
+    ]);
+
+    const result = await service.searchStudents(
+      { page: 1, limit: 10 },
+      { id: 'clerk-1', isActive: true, role: Role.OFFICE_CLERK },
+    );
+
+    expect(studentRepo.manager.query).toHaveBeenCalledTimes(1);
+    expect(studentRepo.manager.query.mock.calls[0][0]).toContain(
+      'LEFT JOIN LATERAL',
+    );
+    expect(result.items[0]).toMatchObject({
+      guardianName: 'Abel Bekele',
+      guardianPhone: '+251911000001',
+    });
   });
 });

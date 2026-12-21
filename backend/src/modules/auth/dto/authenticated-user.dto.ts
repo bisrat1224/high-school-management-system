@@ -6,6 +6,11 @@ import { Role } from '../../../config/roles.enum.js';
 export class AuthenticatedUserDTO {
   id: string;
   isActive: boolean;
+  username?: string | null;
+  firstName?: string;
+  fathersName?: string;
+  grandFathersname?: string;
+  email?: string | null;
   role?: Role;
   roles?: Role[];
   permissions?: string[];

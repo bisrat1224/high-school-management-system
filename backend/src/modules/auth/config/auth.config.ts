@@ -22,12 +22,18 @@ export function createAuthenticationOptions(
   }
 
   const trustedOriginsRaw = config.get<string>('SESSION_TRUSTED_ORIGINS');
-  const trustedOrigins = trustedOriginsRaw
+  const configuredOrigins = trustedOriginsRaw
     ? trustedOriginsRaw
         .split(',')
         .map((origin) => origin.trim())
         .filter((origin) => origin.length > 0)
-    : undefined;
+    : [];
+  const trustedOrigins =
+    configuredOrigins.length > 0
+      ? configuredOrigins
+      : config.get<string>('NODE_ENV') === 'production'
+        ? undefined
+        : ['http://localhost:5173', 'http://127.0.0.1:5173'];
 
   return {
     session: {

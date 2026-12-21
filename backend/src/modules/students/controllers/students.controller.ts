@@ -43,8 +43,11 @@ export class StudentsController {
 
   @Get()
   @RequirePermissions(Permission.STUDENTS_SEARCH)
-  search(@Query() query: SearchStudentsQueryDTO) {
-    return this.studentsService.searchStudents(query);
+  search(
+    @Query() query: SearchStudentsQueryDTO,
+    @CurrentUser() user: AuthenticatedUserDTO,
+  ) {
+    return this.studentsService.searchStudents(query, user);
   }
 
   // Ownership and verified-guardian scoping are enforced inside StudentsService.findStudentById

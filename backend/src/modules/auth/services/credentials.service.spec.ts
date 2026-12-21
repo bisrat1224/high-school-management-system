@@ -49,6 +49,7 @@ describe('CredentialsService', () => {
     findOne: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
+    manager: { query: ReturnType<typeof vi.fn> };
   };
   let roleRepo: {
     find: ReturnType<typeof vi.fn>;
@@ -65,6 +66,7 @@ describe('CredentialsService', () => {
       findOne: vi.fn(),
       create: vi.fn((data: Partial<User>) => makeUser(data)),
       save: vi.fn((entity: User) => Promise.resolve(entity)),
+      manager: { query: vi.fn(() => Promise.resolve([])) },
     };
     roleRepo = {
       find: vi.fn(() => Promise.resolve([])),
@@ -235,19 +237,28 @@ describe('CredentialsService', () => {
   });
 
   it('returns null from findActiveUserById when user is missing or inactive', async () => {
-    userRepo.findOne.mockResolvedValueOnce(null);
+    userRepo.manager.query.mockResolvedValueOnce([]);
     expect(await service.findActiveUserById('missing')).toBeNull();
 
-    userRepo.findOne.mockResolvedValueOnce(makeUser({ isActive: false }));
+    userRepo.manager.query.mockResolvedValueOnce([
+      { id: 'user-1', isActive: false, role: Role.TEACHER, roles: [], permissions: [] },
+    ]);
     expect(await service.findActiveUserById('user-1')).toBeNull();
   });
 
   it('loads DB-backed roles and permissions in findActiveUserById', async () => {
-    userRepo.findOne.mockResolvedValueOnce(makeUser({ isActive: true }));
-    roleRepo.find.mockResolvedValueOnce([
+    userRepo.manager.query.mockResolvedValueOnce([
       {
-        name: Role.OFFICE_CLERK,
-        permissions: [{ code: 'users:create' }, { code: 'students:create' }],
+        id: 'user-1',
+        isActive: true,
+        username: 'abebe.kebede',
+        firstName: 'Abebe',
+        fathersName: 'Kebede',
+        grandFathersname: 'Tadesse',
+        email: 'abebe@example.com',
+        role: Role.TEACHER,
+        roles: [Role.OFFICE_CLERK],
+        permissions: ['users:create', 'students:create'],
       },
     ]);
 
@@ -255,6 +266,11 @@ describe('CredentialsService', () => {
     expect(result).toEqual({
       id: 'user-1',
       isActive: true,
+      username: 'abebe.kebede',
+      firstName: 'Abebe',
+      fathersName: 'Kebede',
+      grandFathersname: 'Tadesse',
+      email: 'abebe@example.com',
       role: Role.TEACHER,
       roles: [Role.OFFICE_CLERK],
       permissions: ['users:create', 'students:create'],

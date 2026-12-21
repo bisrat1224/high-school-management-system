@@ -77,6 +77,34 @@ export class AuthService {
     return this.permissionRepo.find();
   }
 
+  async listUsers(q?: string): Promise<AuthUserResponseDTO[]> {
+    const qb = this.userRepo
+      .createQueryBuilder('u')
+      .select([
+        'u.id',
+        'u.username',
+        'u.firstName',
+        'u.fathersName',
+        'u.grandFathersname',
+        'u.role',
+        'u.email',
+        'u.isActive',
+      ])
+      .orderBy('u.firstName', 'ASC')
+      .addOrderBy('u.fathersName', 'ASC');
+
+    if (q?.trim()) {
+      const term = `%${q.trim()}%`;
+      qb.where(
+        '(u.username ILIKE :term OR u.firstName ILIKE :term OR u.fathersName ILIKE :term OR u.email ILIKE :term)',
+        { term },
+      );
+    }
+
+    const users = await qb.getMany();
+    return users.map((user) => toAuthUserResponse(user));
+  }
+
   async updateUser(
     userId: string,
     dto: UpdateUserDTO,

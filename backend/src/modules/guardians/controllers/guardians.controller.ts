@@ -56,6 +56,11 @@ export class GuardiansController {
     );
   }
 
+  @Get('me/links')
+  getMyLinks(@CurrentUser() user: AuthenticatedUserDTO) {
+    return this.guardiansService.findLinksForCurrentGuardian(user);
+  }
+
   @Get('students/:studentId/links')
   @RequirePermissions(Permission.STUDENTS_SEARCH)
   getLinksForStudent(@Param('studentId') studentId: string) {
