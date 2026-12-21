@@ -7,8 +7,10 @@ import { AcademicsModule } from './modules/academics/academics.module.js';
 import { AttendanceModule } from './modules/attendance/attendance.module.js';
 import { createAuthenticationOptions } from './modules/auth/config/auth.config.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { GradesModule } from './modules/grades/grades.module.js';
 import { GuardiansModule } from './modules/guardians/guardians.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { StaffModule } from './modules/staff/staff.module.js';
 import { StudentsModule } from './modules/students/students.module.js';
 
 @Module({
@@ -40,10 +42,12 @@ import { StudentsModule } from './modules/students/students.module.js';
       }),
     }),
     AuthModule,
+    StaffModule,
     AcademicsModule,
     StudentsModule,
     GuardiansModule,
     AttendanceModule,
+    GradesModule,
     NotificationsModule,
   ],
 })

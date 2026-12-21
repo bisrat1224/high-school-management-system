@@ -16,6 +16,8 @@ import { User } from '../user.entity.js';
 export enum AttendanceStatus {
   PRESENT = 'PRESENT',
   ABSENT = 'ABSENT',
+  LATE = 'LATE',
+  EXCUSED = 'EXCUSED',
 }
 
 @Entity('attendance')

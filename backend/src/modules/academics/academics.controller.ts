@@ -9,13 +9,19 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { CurrentUser } from '@nestjs/authentication';
 import { Permission } from '../auth/config/permissions.js';
 import { RequirePermissions } from '../auth/decorators/rbac.decorators.js';
+import type { AuthenticatedUserDTO } from '../auth/dto/authenticated-user.dto.js';
 import { RbacGuard } from '../auth/guards/rbac.guard.js';
 import { AcademicsService } from './academics.service.js';
 import { CreateClassDTO } from './dto/create-class.dto.js';
 import { CreateEnrollmentDTO } from './dto/create-enrollment.dto.js';
 import { CreateSectionDTO } from './dto/create-section.dto.js';
+import {
+  PromoteStudentDTO,
+  TransferStudentDTO,
+} from './dto/transfer-student.dto.js';
 
 /**
  * Pure routing layer for class, section, enrollment, and roster endpoints (US-03).
@@ -26,9 +32,8 @@ export class AcademicsController {
   constructor(private readonly academicsService: AcademicsService) {}
 
   @Get('classes')
-  @RequirePermissions(Permission.CLASSES_MANAGE)
-  getClasses() {
-    return this.academicsService.findAllClasses();
+  getClasses(@CurrentUser() user: AuthenticatedUserDTO) {
+    return this.academicsService.findAllClasses(user);
   }
 
   @Post('classes')
@@ -71,5 +76,36 @@ export class AcademicsController {
   @RequirePermissions(Permission.ENROLLMENTS_MANAGE)
   createEnrollment(@Body() dto: CreateEnrollmentDTO) {
     return this.academicsService.createEnrollment(dto);
+  }
+
+  @Post('students/:studentId/transfer')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(Permission.ENROLLMENTS_MANAGE)
+  transferStudent(
+    @Param('studentId') studentId: string,
+    @Body() dto: TransferStudentDTO,
+    @CurrentUser() user: AuthenticatedUserDTO,
+  ) {
+    return this.academicsService.transferStudent(studentId, dto, user);
+  }
+
+  @Post('students/:studentId/promote')
+  @HttpCode(HttpStatus.CREATED)
+  @RequirePermissions(Permission.ENROLLMENTS_MANAGE)
+  promoteStudent(
+    @Param('studentId') studentId: string,
+    @Body() dto: PromoteStudentDTO,
+    @CurrentUser() user: AuthenticatedUserDTO,
+  ) {
+    return this.academicsService.promoteStudent(studentId, dto, user);
+  }
+
+  // Ownership, verified-guardian, and staff scoping enforced inside AcademicsService
+  @Get('students/:studentId/enrollments')
+  getStudentEnrollments(
+    @Param('studentId') studentId: string,
+    @CurrentUser() user: AuthenticatedUserDTO,
+  ) {
+    return this.academicsService.getStudentEnrollments(studentId, user);
   }
 }

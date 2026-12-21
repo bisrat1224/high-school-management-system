@@ -7,7 +7,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import {
+  Between,
+  DataSource,
+  In,
+  LessThanOrEqual,
+  MoreThanOrEqual,
+  Repository,
+} from 'typeorm';
 import { AbsenceStatus } from '../../config/absence-status.enum.js';
 import { EnrollmentStatus } from '../../config/enrollment-status.enum.js';
 import { Role } from '../../config/roles.enum.js';
@@ -24,12 +31,21 @@ import { Teacher } from '../teachers/teacher.entity.js';
 import { AbsentDate } from './absent-date.entity.js';
 import { AttendanceAuditLog } from './attendance-audit-log.entity.js';
 import { Attendance, AttendanceStatus } from './attendance.entity.js';
+import type { CorrectAttendanceDTO } from './dto/correct-attendance.dto.js';
 import type { RecordAttendanceDTO } from './dto/record-attendance.dto.js';
 
 export interface AttendanceSummary {
   presentCount: number;
   absentCount: number;
+  lateCount: number;
+  excusedCount: number;
   total: number;
+}
+
+export interface AttendanceDateFilters {
+  date?: string | Date;
+  fromDate?: string | Date;
+  toDate?: string | Date;
 }
 
 export interface RecordAttendanceResult {
@@ -54,6 +70,40 @@ function toDateOnly(value: string | Date): Date {
     return parsed;
   }
   return value;
+}
+
+function buildDateWhere(filters: AttendanceDateFilters) {
+  if (filters.date) {
+    return toDateOnly(filters.date);
+  }
+  const from = filters.fromDate ? toDateOnly(filters.fromDate) : undefined;
+  const to = filters.toDate ? toDateOnly(filters.toDate) : undefined;
+  if (from && to) {
+    if (from.getTime() > to.getTime()) {
+      throw new BadRequestException('fromDate must be on or before toDate');
+    }
+    return Between(from, to);
+  }
+  if (from) {
+    return MoreThanOrEqual(from);
+  }
+  if (to) {
+    return LessThanOrEqual(to);
+  }
+  return undefined;
+}
+
+function mapAbsenceStatus(status: AttendanceStatus): AbsenceStatus | null {
+  switch (status) {
+    case AttendanceStatus.ABSENT:
+      return AbsenceStatus.ABSENT;
+    case AttendanceStatus.LATE:
+      return AbsenceStatus.LATE;
+    case AttendanceStatus.EXCUSED:
+      return AbsenceStatus.EXCUSED;
+    default:
+      return null;
+  }
 }
 
 /**
@@ -167,6 +217,31 @@ export class AttendanceService {
             }),
           );
 
+          const updatedAbsenceStatus = mapAbsenceStatus(item.status);
+          if (updatedAbsenceStatus) {
+            const existingAbsent = await manager.findOne(AbsentDate, {
+              where: { studentId: item.studentId, absentDate: targetDate },
+            });
+            if (existingAbsent) {
+              existingAbsent.status = updatedAbsenceStatus;
+              existingAbsent.reason = item.reason ?? existingAbsent.reason;
+              existingAbsent.correctedByUserId = currentUser.id;
+              existingAbsent.correctedAt = new Date();
+              await manager.save(existingAbsent);
+            } else {
+              await manager.save(
+                manager.create(AbsentDate, {
+                  studentId: item.studentId,
+                  absentDate: targetDate,
+                  status: updatedAbsenceStatus,
+                  reason: item.reason ?? null,
+                  recordedByUserId: currentUser.id,
+                  parentNotified: false,
+                }),
+              );
+            }
+          }
+
           savedRecords.push(updatedRow);
           updated++;
         } else {
@@ -190,7 +265,8 @@ export class AttendanceService {
             }),
           );
 
-          if (item.status === AttendanceStatus.ABSENT) {
+          const absenceStatus = mapAbsenceStatus(item.status);
+          if (absenceStatus) {
             const existingAbsent = await manager.findOne(AbsentDate, {
               where: { studentId: item.studentId, absentDate: targetDate },
             });
@@ -199,14 +275,16 @@ export class AttendanceService {
                 manager.create(AbsentDate, {
                   studentId: item.studentId,
                   absentDate: targetDate,
-                  status: AbsenceStatus.ABSENT,
+                  status: absenceStatus,
                   reason: item.reason ?? null,
                   recordedByUserId: currentUser.id,
                   parentNotified: false,
                 }),
               );
             }
-            newlyAbsentStudentIds.push(item.studentId);
+            if (item.status === AttendanceStatus.ABSENT) {
+              newlyAbsentStudentIds.push(item.studentId);
+            }
           }
 
           savedRecords.push(createdRow);
@@ -238,23 +316,160 @@ export class AttendanceService {
     };
   }
 
+  async findByClass(
+    classId: string,
+    filters: AttendanceDateFilters,
+    currentUser?: AuthenticatedUserDTO,
+  ): Promise<Attendance[]> {
+    const from = filters.fromDate ? toDateOnly(filters.fromDate) : undefined;
+    const to = filters.toDate ? toDateOnly(filters.toDate) : undefined;
+    if (!filters.date && from && to && from.getTime() > to.getTime()) {
+      throw new BadRequestException('fromDate must be on or before toDate');
+    }
+
+    const roles = currentUser ? getRoles(currentUser) : new Set<Role>();
+    const needsTeacherCheck =
+      Boolean(currentUser) &&
+      !roles.has(Role.SCHOOL_ADMINISTRATOR) &&
+      roles.has(Role.TEACHER);
+
+    const params: unknown[] = [classId, needsTeacherCheck, currentUser?.id ?? null];
+    const dateClauses: string[] = [];
+    if (filters.date) {
+      params.push(toDateOnly(filters.date));
+      dateClauses.push(`a.date = $${params.length}::date`);
+    } else {
+      if (from) {
+        params.push(from);
+        dateClauses.push(`a.date >= $${params.length}::date`);
+      }
+      if (to) {
+        params.push(to);
+        dateClauses.push(`a.date <= $${params.length}::date`);
+      }
+    }
+    const extraDateSql = dateClauses.length
+      ? ` AND ${dateClauses.join(' AND ')}`
+      : '';
+
+    // Single round trip checks class existence, teacher assignment, and returns slim rows
+    const rows: Array<{
+      classExists: boolean;
+      isAuthorized: boolean;
+      id: string | null;
+      studentId: string | null;
+      classId: string | null;
+      date: Date | string | null;
+      status: AttendanceStatus | null;
+      studentCode: string | null;
+      firstName: string | null;
+      fathersName: string | null;
+      grandFathersname: string | null;
+    }> = await this.attendanceRepo.manager.query(
+      `WITH target_class AS (
+         SELECT c.id, c.grade_level, c.academic_year
+         FROM "classes" c
+         WHERE c.id = $1
+       ),
+       auth_check AS (
+         SELECT
+           EXISTS(SELECT 1 FROM target_class) AS class_exists,
+           (
+             $2::boolean = false
+             OR EXISTS (
+               SELECT 1
+               FROM target_class tc
+               INNER JOIN "teachers" t ON t.user_id = $3
+               WHERE EXISTS (
+                 SELECT 1 FROM "sections" s
+                 WHERE s.class_id = tc.id AND s.homeroom_teacher_id = t.id
+               )
+               OR EXISTS (
+                 SELECT 1 FROM "teacher_subjects" tsub
+                 WHERE tsub.teacher_id = t.id
+                   AND tsub.grade_level = tc.grade_level
+                   AND tsub.academic_year = tc.academic_year
+               )
+             )
+           ) AS is_authorized
+       )
+       SELECT
+         ac.class_exists AS "classExists",
+         ac.is_authorized AS "isAuthorized",
+         a.id,
+         a.student_id AS "studentId",
+         a.class_id AS "classId",
+         a.date,
+         a.status,
+         s.student_id AS "studentCode",
+         u.first_name AS "firstName",
+         u.fathers_name AS "fathersName",
+         u.grand_fathers_name AS "grandFathersname"
+       FROM auth_check ac
+       LEFT JOIN "attendance" a
+         ON ac.class_exists AND ac.is_authorized AND a.class_id = $1${extraDateSql}
+       LEFT JOIN "students" s ON s.id = a.student_id
+       LEFT JOIN "users" u ON u.id = s.user_id
+       ORDER BY a.date DESC NULLS LAST, s.student_id ASC NULLS LAST`,
+      params,
+    );
+
+    const status = rows[0];
+    if (!status || !status.classExists) {
+      throw new NotFoundException(`Class ${classId} not found`);
+    }
+    if (!status.isAuthorized) {
+      throw new ForbiddenException('You are not assigned to this class');
+    }
+
+    return rows
+      .filter((row) => row.id !== null)
+      .map((row) => ({
+        id: row.id,
+        studentId: row.studentId,
+        classId: row.classId,
+        date: row.date,
+        status: row.status,
+        student: {
+          studentId: row.studentCode,
+          user: {
+            firstName: row.firstName,
+            fathersName: row.fathersName,
+            grandFathersname: row.grandFathersname,
+          },
+        },
+      })) as Attendance[];
+  }
+
   async findByClassAndDate(
     classId: string,
     date: string | Date,
     currentUser?: AuthenticatedUserDTO,
   ): Promise<Attendance[]> {
-    const cls = await this.classRepo.findOne({ where: { id: classId } });
-    if (!cls) {
-      throw new NotFoundException(`Class ${classId} not found`);
-    }
-    if (currentUser) {
-      await this.assertTeacherAssignedIfTeacher(cls, currentUser);
+    return this.findByClass(classId, { date }, currentUser);
+  }
+
+  /**
+   * Returns attendance history for the authenticated student (SRS NFR-9.5).
+   */
+  async findForCurrentStudent(
+    currentUser: AuthenticatedUserDTO,
+    filters: AttendanceDateFilters = {},
+  ): Promise<Attendance[]> {
+    const student = await this.studentRepo.findOne({
+      where: { userId: currentUser.id },
+    });
+    if (!student) {
+      throw new NotFoundException('Student profile not found');
     }
 
-    const targetDate = toDateOnly(date);
+    const dateWhere = buildDateWhere(filters);
     return this.attendanceRepo.find({
-      where: { classId, date: targetDate },
-      relations: { student: { user: true } },
+      where: {
+        studentId: student.id,
+        ...(dateWhere ? { date: dateWhere } : {}),
+      },
+      order: { date: 'DESC' },
     });
   }
 
@@ -264,6 +479,7 @@ export class AttendanceService {
   async findByStudent(
     studentId: string,
     currentUser: AuthenticatedUserDTO,
+    filters: AttendanceDateFilters = {},
   ): Promise<Attendance[]> {
     const student = await this.studentRepo.findOne({
       where: { id: studentId },
@@ -274,15 +490,126 @@ export class AttendanceService {
 
     await this.assertCanViewStudentAttendance(student, currentUser);
 
+    const dateWhere = buildDateWhere(filters);
     return this.attendanceRepo.find({
-      where: { studentId },
+      where: {
+        studentId,
+        ...(dateWhere ? { date: dateWhere } : {}),
+      },
       order: { date: 'DESC' },
     });
   }
 
-  findAuditHistory(attendanceId: string): Promise<AttendanceAuditLog[]> {
+  /**
+   * Corrects an existing attendance record with a mandatory non-empty reason,
+   * preserving previous and new values in immutable audit history (SRS BR14, NFR-9.7).
+   */
+  async correctAttendance(
+    attendanceId: string,
+    dto: CorrectAttendanceDTO,
+    currentUser: AuthenticatedUserDTO,
+  ): Promise<Attendance> {
+    const reason = dto.reason?.trim() ?? '';
+    if (!reason) {
+      throw new BadRequestException('A non-empty correction reason is required');
+    }
+
+    const record = await this.attendanceRepo.findOne({
+      where: { id: attendanceId },
+    });
+    if (!record) {
+      throw new NotFoundException(`Attendance record ${attendanceId} not found`);
+    }
+
+    const cls = await this.classRepo.findOne({ where: { id: record.classId } });
+    if (!cls) {
+      throw new NotFoundException(`Class ${record.classId} not found`);
+    }
+    await this.assertTeacherAssignedIfTeacher(cls, currentUser);
+
+    return this.dataSource.transaction(async (manager) => {
+      const previousStatus = record.status;
+      record.status = dto.status;
+      record.recordedById = currentUser.id;
+      const saved = await manager.save(record);
+
+      await manager.save(
+        manager.create(AttendanceAuditLog, {
+          attendanceId: saved.id,
+          previousStatus,
+          newStatus: dto.status,
+          reason,
+          changedById: currentUser.id,
+        }),
+      );
+
+      const absenceStatus = mapAbsenceStatus(dto.status);
+      const existingAbsent = await manager.findOne(AbsentDate, {
+        where: { studentId: record.studentId, absentDate: record.date },
+      });
+      if (absenceStatus) {
+        if (existingAbsent) {
+          existingAbsent.status = absenceStatus;
+          existingAbsent.reason = reason;
+          existingAbsent.correctedByUserId = currentUser.id;
+          existingAbsent.correctedAt = new Date();
+          await manager.save(existingAbsent);
+        } else {
+          await manager.save(
+            manager.create(AbsentDate, {
+              studentId: record.studentId,
+              absentDate: record.date,
+              status: absenceStatus,
+              reason,
+              recordedByUserId: currentUser.id,
+              parentNotified: false,
+            }),
+          );
+        }
+      } else if (existingAbsent) {
+        await manager.delete(AbsentDate, { id: existingAbsent.id });
+      }
+
+      return saved;
+    });
+  }
+
+  async findAuditHistory(
+    attendanceId: string,
+    currentUser?: AuthenticatedUserDTO,
+  ): Promise<AttendanceAuditLog[]> {
+    const record = await this.attendanceRepo.findOne({
+      where: { id: attendanceId },
+    });
+    if (!record) {
+      throw new NotFoundException(`Attendance record ${attendanceId} not found`);
+    }
+
+    if (currentUser) {
+      const roles = getRoles(currentUser);
+      const isOversight =
+        roles.has(Role.SCHOOL_ADMINISTRATOR) ||
+        roles.has(Role.OFFICE_CLERK) ||
+        roles.has(Role.GUIDANCE_COUNSELOR);
+      if (!isOversight) {
+        if (!roles.has(Role.TEACHER)) {
+          throw new ForbiddenException(
+            'Not authorized to view attendance audit history',
+          );
+        }
+        const cls = await this.classRepo.findOne({
+          where: { id: record.classId },
+        });
+        if (!cls) {
+          throw new NotFoundException(`Class ${record.classId} not found`);
+        }
+        await this.assertTeacherAssignedIfTeacher(cls, currentUser);
+      }
+    }
+
     return this.auditRepo.find({
       where: { attendanceId },
+      relations: { changedBy: true },
       order: { changedAt: 'ASC' },
     });
   }
@@ -313,25 +640,34 @@ export class AttendanceService {
     const rows = await this.attendanceRepo.find({ where });
     let presentCount = 0;
     let absentCount = 0;
+    let lateCount = 0;
+    let excusedCount = 0;
 
     for (const row of rows) {
       if (row.status === AttendanceStatus.PRESENT) {
         presentCount++;
       } else if (row.status === AttendanceStatus.ABSENT) {
         absentCount++;
+      } else if (row.status === AttendanceStatus.LATE) {
+        lateCount++;
+      } else if (row.status === AttendanceStatus.EXCUSED) {
+        excusedCount++;
       }
     }
 
     return {
       presentCount,
       absentCount,
-      total: presentCount + absentCount,
+      lateCount,
+      excusedCount,
+      total: presentCount + absentCount + lateCount + excusedCount,
     };
   }
 
   private async assertTeacherAssignedIfTeacher(
     cls: Class,
     currentUser: AuthenticatedUserDTO,
+    preloadedTeacher?: Teacher | null,
   ): Promise<void> {
     const roles = getRoles(currentUser);
     if (roles.has(Role.SCHOOL_ADMINISTRATOR)) {
@@ -342,28 +678,29 @@ export class AttendanceService {
       return;
     }
 
-    const teacher = await this.teacherRepo.findOne({
-      where: { userId: currentUser.id },
-    });
+    const teacher =
+      preloadedTeacher !== undefined
+        ? preloadedTeacher
+        : await this.teacherRepo.findOne({
+            where: { userId: currentUser.id },
+          });
     if (!teacher) {
       throw new ForbiddenException('Teacher profile not found');
     }
 
-    const homeroomSection = await this.sectionRepo.findOne({
-      where: { classId: cls.id, homeroomTeacherId: teacher.id },
-    });
-    if (homeroomSection) {
-      return;
-    }
-
-    const subjectAssignment = await this.teacherSubjectRepo.findOne({
-      where: {
-        teacherId: teacher.id,
-        gradeLevel: cls.gradeLevel,
-        academicYear: cls.academicYear,
-      },
-    });
-    if (subjectAssignment) {
+    const [homeroomSection, subjectAssignment] = await Promise.all([
+      this.sectionRepo.findOne({
+        where: { classId: cls.id, homeroomTeacherId: teacher.id },
+      }),
+      this.teacherSubjectRepo.findOne({
+        where: {
+          teacherId: teacher.id,
+          gradeLevel: cls.gradeLevel,
+          academicYear: cls.academicYear,
+        },
+      }),
+    ]);
+    if (homeroomSection || subjectAssignment) {
       return;
     }
 

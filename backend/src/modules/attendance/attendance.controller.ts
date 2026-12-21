@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -15,6 +16,7 @@ import { RequirePermissions } from '../auth/decorators/rbac.decorators.js';
 import type { AuthenticatedUserDTO } from '../auth/dto/authenticated-user.dto.js';
 import { RbacGuard } from '../auth/guards/rbac.guard.js';
 import { AttendanceService } from './attendance.service.js';
+import { CorrectAttendanceDTO } from './dto/correct-attendance.dto.js';
 import { RecordAttendanceDTO } from './dto/record-attendance.dto.js';
 
 /**
@@ -50,14 +52,32 @@ export class AttendanceController {
     return this.attendanceService.getClassSummary(classId, date);
   }
 
+  @Get('me')
+  getMyAttendance(
+    @CurrentUser() user: AuthenticatedUserDTO,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+  ) {
+    return this.attendanceService.findForCurrentStudent(user, {
+      fromDate,
+      toDate,
+    });
+  }
+
   @Get('class/:classId')
   @RequirePermissions(Permission.ATTENDANCE_VIEW_SUMMARY)
   getClassAttendance(
     @Param('classId') classId: string,
-    @Query('date') date: string,
-    @CurrentUser() user: AuthenticatedUserDTO,
+    @Query('date') date?: string,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+    @CurrentUser() user?: AuthenticatedUserDTO,
   ) {
-    return this.attendanceService.findByClassAndDate(classId, date, user);
+    return this.attendanceService.findByClass(
+      classId,
+      { date, fromDate, toDate },
+      user,
+    );
   }
 
   // Ownership, verified-guardian, and teacher-assignment scoping enforced inside AttendanceService
@@ -65,13 +85,31 @@ export class AttendanceController {
   getStudentAttendance(
     @Param('studentId') studentId: string,
     @CurrentUser() user: AuthenticatedUserDTO,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
   ) {
-    return this.attendanceService.findByStudent(studentId, user);
+    return this.attendanceService.findByStudent(studentId, user, {
+      fromDate,
+      toDate,
+    });
+  }
+
+  @Patch(':attendanceId/correct')
+  @RequirePermissions(Permission.ATTENDANCE_CORRECT)
+  correctAttendance(
+    @Param('attendanceId') attendanceId: string,
+    @Body() dto: CorrectAttendanceDTO,
+    @CurrentUser() user: AuthenticatedUserDTO,
+  ) {
+    return this.attendanceService.correctAttendance(attendanceId, dto, user);
   }
 
   @Get(':attendanceId/history')
   @RequirePermissions(Permission.ATTENDANCE_VIEW_SUMMARY)
-  getAuditHistory(@Param('attendanceId') attendanceId: string) {
-    return this.attendanceService.findAuditHistory(attendanceId);
+  getAuditHistory(
+    @Param('attendanceId') attendanceId: string,
+    @CurrentUser() user: AuthenticatedUserDTO,
+  ) {
+    return this.attendanceService.findAuditHistory(attendanceId, user);
   }
 }
