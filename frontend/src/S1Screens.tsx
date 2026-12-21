@@ -1658,7 +1658,7 @@ export function AttendanceHistoryScreen({
   }
 
   return (
-    <FeaturePage title="Attendance calendar" description="Scan class attendance by day, open a date, and review each roll.">
+    <FeaturePage className={role === "Teacher" ? "teacher-attendance-history" : undefined} title="Attendance calendar" description="Scan class attendance by day, open a date, and review each roll.">
       <div className="calendar-toolbar">
         {role !== "Student" && (
           <label className="filter-select">
@@ -2632,9 +2632,9 @@ function ChildCalendarView({
   );
 }
 
-function FeaturePage({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+function FeaturePage({ title, description, children, className }: { title: string; description: string; children: ReactNode; className?: string }) {
   return (
-    <section className="feature-page">
+    <section className={className ? `feature-page ${className}` : "feature-page"}>
       <div className="feature-heading">
         <p className="eyebrow">WORKSPACE</p>
         <h1>{title}<span className="greeting-period">.</span></h1>

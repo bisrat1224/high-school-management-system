@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
+import App from "./App";
 import { academicsApi, attendanceApi, authApi, studentsApi } from "./api";
 import { AttendanceHistoryScreen, ComingSoonScreen, LandingPage, LoginScreen, StudentAttendanceScreen, StudentScreen, TeacherAttendanceScreen } from "./S1Screens";
 
@@ -202,5 +203,41 @@ describe("Sprint 1 Owlrn connected UI", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Excused/i }));
     expect(screen.getByRole("button", { name: "December 18, 2026: No record" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "December 19, 2026: Excused" })).toBeTruthy();
+  });
+
+  it("shows a live attendance pie chart and puts student classes above attendance in the sidebar", async () => {
+    vi.spyOn(authApi, "me").mockResolvedValueOnce({
+      id: "u-student",
+      isActive: true,
+      username: "selamawit.tadesse",
+      firstName: "Selamawit",
+      role: "student",
+    });
+    vi.spyOn(attendanceApi, "getMyAttendance").mockResolvedValueOnce([
+      { id: "a1", studentId: "s1", classId: "c1", date: "2026-12-18", status: "PRESENT" },
+      { id: "a2", studentId: "s1", classId: "c1", date: "2026-12-19", status: "LATE" },
+      { id: "a3", studentId: "s1", classId: "c1", date: "2026-12-20", status: "ABSENT" },
+    ]);
+    vi.spyOn(academicsApi, "listClasses").mockResolvedValueOnce([
+      { id: "c1", name: "Grade 9", gradeLevel: 9, academicYear: "2026/2027", sections: [] },
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    const pie = await screen.findByRole("img", { name: /attendance pie chart/ });
+    expect(pie.getAttribute("aria-label")).toContain("66.7 percent present");
+    expect(pie.getAttribute("aria-label")).toContain("33.3 percent absent");
+
+    const links = screen.getAllByRole("link");
+    const classesIndex = links.findIndex((link) => link.textContent?.includes("My classes"));
+    const gradesIndex = links.findIndex((link) => link.textContent?.includes("My grades"));
+    const attendanceIndex = links.findIndex((link) => link.textContent?.includes("My attendance"));
+    expect(classesIndex).toBeGreaterThan(-1);
+    expect(gradesIndex).toBeGreaterThan(classesIndex);
+    expect(attendanceIndex).toBeGreaterThan(classesIndex);
   });
 });

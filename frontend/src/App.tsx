@@ -56,7 +56,7 @@ import {
   TeacherAttendanceScreen,
 } from "./S1Screens";
 import { GradebookScreen, StaffManagementScreen, StudentGradesScreen } from "./S2Screens";
-import { formatDate, isoDate, localIsoDateKey, todayInAddis, type CalendarSystem } from "./utils/calendar";
+import { formatDate, isoDate, todayInAddis, type CalendarSystem } from "./utils/calendar";
 
 type Icon = ComponentType<{ size?: number; strokeWidth?: number }>;
 
@@ -113,9 +113,9 @@ const navigation: Record<Role, NavigationItem[]> = {
   ],
   Student: [
     { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
-    { label: "My attendance", path: "/my-attendance", icon: ClipboardCheck },
-    { label: "My grades", path: "/grades", icon: Award },
     { label: "My classes", path: "/classes", icon: BookOpen },
+    { label: "My grades", path: "/grades", icon: Award },
+    { label: "My attendance", path: "/my-attendance", icon: ClipboardCheck },
   ],
   Parent: [
     { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
@@ -475,27 +475,20 @@ function CalendarToggle({ value, onChange }: { value: CalendarSystem; onChange: 
   );
 }
 
-function buildAttendanceBars(rows: Array<{ date: string; status: string }>) {
-  const byDate = new Map<string, { present: number; absent: number; total: number }>();
-  for (const row of rows) {
-    const key = localIsoDateKey(row.date);
-    const entry = byDate.get(key) ?? { present: 0, absent: 0, total: 0 };
-    entry.total += 1;
-    if (row.status === "PRESENT" || row.status === "LATE" || row.status === "EXCUSED") entry.present += 1;
-    else entry.absent += 1;
-    byDate.set(key, entry);
-  }
-  return [...byDate.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .slice(-7)
-    .map(([dateKey, counts]) => {
-      const dt = new Date(`${dateKey}T12:00:00Z`);
-      return {
-        label: new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "Africa/Addis_Ababa" }).format(dt),
-        presentPct: Math.round((counts.present / counts.total) * 100),
-        absentPct: Math.round((counts.absent / counts.total) * 100),
-      };
-    });
+type AttendancePieStats = {
+  presentPct: number;
+  absentPct: number;
+  presentDeg: number;
+  total: number;
+};
+
+function buildAttendancePie(presentCount: number, absentCount: number): AttendancePieStats | null {
+  const total = presentCount + absentCount;
+  if (total <= 0) return null;
+  const presentPct = Math.round((presentCount / total) * 1000) / 10;
+  const absentPct = Math.round((100 - presentPct) * 10) / 10;
+  const presentDeg = Math.round((presentPct / 100) * 36000) / 100;
+  return { presentPct, absentPct, presentDeg, total };
 }
 
 type StatItem = { label: string; value: string; detail: string; icon: Icon; tone: string; trend?: "up" | "down"; to?: string };
@@ -523,12 +516,14 @@ function Dashboard({
 
   const [stats, setStats] = useState<StatItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [bars, setBars] = useState<Array<{ label: string; presentPct: number; absentPct: number }>>([]);
+  const [pieStats, setPieStats] = useState<AttendancePieStats | null>(null);
   const [avgRate, setAvgRate] = useState<string>("—");
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
+    setPieStats(null);
+    setAvgRate("—");
 
     async function load() {
       try {
@@ -591,12 +586,25 @@ function Dashboard({
             const rows = await attendanceApi
               .getClassAttendance(classesRes[0].id, {}, controller.signal)
               .catch(() => []);
-            const nextBars = buildAttendanceBars(rows);
-            setBars(nextBars);
-            if (nextBars.length > 0) {
-              const avg = Math.round(nextBars.reduce((sum, b) => sum + b.presentPct, 0) / nextBars.length);
-              setAvgRate(`${avg}%`);
-            }
+            const nextPie =
+              rows.length > 0
+                ? (() => {
+                    const present = rows.filter((row) => row.status === "PRESENT" || row.status === "LATE" || row.status === "EXCUSED").length;
+                    return buildAttendancePie(present, rows.length - present);
+                  })()
+                : buildAttendancePie(
+                    summaryRes.presentCount + summaryRes.lateCount + summaryRes.excusedCount,
+                    summaryRes.absentCount,
+                  );
+            setPieStats(nextPie);
+            setAvgRate(nextPie ? `${Math.round(nextPie.presentPct)}%` : "—");
+          } else {
+            const nextPie = buildAttendancePie(
+              summaryRes.presentCount + summaryRes.lateCount + summaryRes.excusedCount,
+              summaryRes.absentCount,
+            );
+            setPieStats(nextPie);
+            setAvgRate(nextPie ? `${Math.round(nextPie.presentPct)}%` : "—");
           }
           return;
         }
@@ -619,12 +627,12 @@ function Dashboard({
             { label: "Days absent", value: String(counts.ABSENT), detail: "Recorded this year", icon: Activity, tone: "rose", to: "/my-attendance" },
             { label: "My classes", value: String(classes.length), detail: "Active enrollment", icon: BookOpen, tone: "blue", to: "/classes" },
           ]);
-          const nextBars = buildAttendanceBars(records);
-          setBars(nextBars);
-          if (records.length > 0) {
-            const pct = Math.round(((counts.PRESENT + counts.LATE + counts.EXCUSED) / records.length) * 100);
-            setAvgRate(`${pct}%`);
-          }
+          const nextPie = buildAttendancePie(
+            counts.PRESENT + counts.LATE + counts.EXCUSED,
+            counts.ABSENT,
+          );
+          setPieStats(nextPie);
+          setAvgRate(nextPie ? `${Math.round(nextPie.presentPct)}%` : "—");
           return;
         }
 
@@ -706,35 +714,43 @@ function Dashboard({
       </section>
 
       <section className="dashboard-grid">
-        <button
-          type="button"
+        <article
           className="panel attendance-panel clickable-card"
           onClick={() => navigate(attendancePath)}
         >
-          <div className="panel-heading"><div><h2>Attendance overview</h2><p>Recent recorded school days · Click to open full view</p></div></div>
-          <div className="chart-legend"><span><i className="legend-dot present-dot" /> Present / Late / Excused</span><span><i className="legend-dot absent-dot" /> Absent</span><strong>{avgRate} <small>avg.</small></strong></div>
-          {bars.length > 0 ? (
-            <div className="chart" role="img" aria-label="Recent attendance chart">
-              <div className="chart-y-labels"><span>100%</span><span>75%</span><span>50%</span><span>25%</span></div>
-              <div className="chart-area">
-                <div className="chart-gridlines"><i /><i /><i /><i /></div>
-                <div className="chart-columns">
-                  {bars.map((bar, index) => (
-                    <div className="chart-column-wrap" key={index}>
-                      <div className="chart-column">
-                        <i className="bar-present" style={{ height: `${bar.presentPct}%` }} />
-                        <i className="bar-absent" style={{ height: `${bar.absentPct}%` }} />
-                      </div>
-                      <span>{bar.label}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+          <div className="panel-heading">
+            <div><h2>Attendance overview</h2><p>Recent recorded school days</p></div>
+            <button
+              type="button"
+              className="select-button"
+              onClick={(event) => {
+                event.stopPropagation();
+                navigate(attendancePath);
+              }}
+            >
+              Open full view <ArrowUpRight size={14} />
+            </button>
+          </div>
+          <div className="chart-legend">
+            <span><i className="legend-dot present-dot" /> Present / Late / Excused{pieStats ? ` · ${pieStats.presentPct.toFixed(1)}%` : ""}</span>
+            <span><i className="legend-dot absent-dot" /> Absent{pieStats ? ` · ${pieStats.absentPct.toFixed(1)}%` : ""}</span>
+            <strong>{avgRate} <small>avg.</small></strong>
+          </div>
+          {pieStats ? (
+            <div className="chart">
+              <div
+                className="attendance-pie"
+                role="img"
+                aria-label={`Recent attendance pie chart: ${pieStats.presentPct.toFixed(1)} percent present and ${pieStats.absentPct.toFixed(1)} percent absent across ${pieStats.total} recorded marks`}
+                style={{
+                  background: `conic-gradient(#648e6c 0deg ${pieStats.presentDeg}deg, #e6b07f ${pieStats.presentDeg}deg 360deg)`,
+                }}
+              />
             </div>
           ) : (
             <div className="empty-panel">Attendance chart will populate as daily rolls are recorded.</div>
           )}
-        </button>
+        </article>
 
         <article className="panel quick-panel">
           <div className="panel-heading"><div><h2>Quick access</h2><p>Common tasks for your role</p></div></div>
